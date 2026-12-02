@@ -122,7 +122,9 @@ const NSSPGeoMap = ({
               }
             }}
             onMouseLeave={(event) => {
-              event.currentTarget.style.fill = getFeatureFill(feature);
+              // Back to the fill attribute, which follows the data (a fill
+              // kept here would hide its later changes)
+              event.currentTarget.style.fill = "";
             }}
           >
             <title>{label}</title>
