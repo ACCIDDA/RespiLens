@@ -301,12 +301,16 @@ export const MetroPlotCard = ({
       : null,
   });
 
-  const sampleTraces = useMemo(() => {
-    if (!showSampleTrajectories || !sampleTrajectories) return [];
+  const showSampleModelLegend = showLegend && !isSmall && !hasForecastTraces;
+  const { sampleTraces, sampleLegendTraces } = useMemo(() => {
+    if (!showSampleTrajectories || !sampleTrajectories) {
+      return { sampleTraces: [], sampleLegendTraces: [] };
+    }
+    const legendColors = new Map();
     const traces = selectedDates.flatMap((date) =>
       selectedModels.flatMap((model) => {
         const group = sampleTrajectories[date]?.[selectedTarget]?.[model];
-        if (!group) return [];
+        if (!group?.samples.length) return [];
 
         const visibleDates = new Set(
           getVisiblePredictions(
@@ -324,6 +328,7 @@ export const MetroPlotCard = ({
           ? modelColorFn(model)
           : getModelStyle(model, { shownModels: selectedModels, colorSeed })
               .color;
+        if (showSampleModelLegend) legendColors.set(model, color);
         const dates = indices.map((index) => group.dates[index]);
         return group.samples.map((sample) => {
           const values = indices.map((index) => sample[index]);
@@ -337,17 +342,31 @@ export const MetroPlotCard = ({
             marker: { color, size: 4 },
             opacity: 0.2,
             name: "Sample trajectories",
-            legendgroup: "sample-trajectories",
+            legendgroup: showSampleModelLegend ? model : "sample-trajectories",
             showlegend: false,
             hovertemplate: `${model} (${date})<br>%{x|%b %d}: %{customdata:.${valueDecimals}f}${valueSuffix}<extra></extra>`,
           };
         });
       }),
     );
-    if (traces.length) traces[0].showlegend = true;
-    return traces;
+    if (traces.length && !showSampleModelLegend) traces[0].showlegend = true;
+
+    // Use a solid legend swatch for each model's translucent trajectories.
+    const sampleLegendTraces = Array.from(legendColors, ([model, color]) => ({
+      type: "scatter",
+      mode: "lines",
+      x: [null],
+      y: [null],
+      name: model,
+      legendgroup: model,
+      line: { color, width: 2 },
+      showlegend: true,
+      hoverinfo: "skip",
+    }));
+    return { sampleTraces: traces, sampleLegendTraces };
   }, [
     showSampleTrajectories,
+    showSampleModelLegend,
     sampleTrajectories,
     colorSeed,
     modelColorFn,
@@ -386,9 +405,16 @@ export const MetroPlotCard = ({
     return [
       ...scaleTraces(sampleTraces),
       ...projectionsData,
+      ...sampleLegendTraces,
       ...scaleTraces(extraTraces ?? []),
     ];
-  }, [projectionsData, sampleTraces, extraTraces, manualScaleTransform]);
+  }, [
+    projectionsData,
+    sampleTraces,
+    sampleLegendTraces,
+    extraTraces,
+    manualScaleTransform,
+  ]);
 
   const sampleYRange = useMemo(
     () => getYRangeFromTraces(sampleTraces),
