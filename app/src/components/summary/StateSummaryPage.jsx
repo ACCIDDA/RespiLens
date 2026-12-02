@@ -4,6 +4,7 @@ import {
   Accordion,
   Alert,
   Anchor,
+  Button,
   ActionIcon,
   Badge,
   Box,
@@ -28,6 +29,7 @@ import {
   IconAlertTriangle,
   IconChevronLeft,
   IconChevronRight,
+  IconMail,
 } from "@tabler/icons-react";
 import Seo from "../Seo";
 import NotFoundPage from "../NotFoundPage";
@@ -802,6 +804,70 @@ const DiseasePanel = ({
   );
 };
 
+const FEEDBACK_EMAIL = "jo.lemaitresamra@gmail.com";
+
+const ExternalLink = ({ href, children }) => (
+  <Anchor href={href} target="_blank" rel="noopener noreferrer" inherit>
+    {children}
+  </Anchor>
+);
+
+// At the end of the page: where it all comes from, and a way to tell us
+// what would make it more useful
+const FeedbackBox = ({ stateName }) => (
+  <Paper withBorder radius="md" p="lg">
+    <Stack gap="sm">
+      <Title order={3}>Help improve this summary</Title>
+      <Text size="sm">
+        RespiLens provides this page as a visualization on top of an important
+        collective effort: the{" "}
+        <ExternalLink href="https://github.com/cdcepi/FluSight-forecast-hub">
+          FluSight
+        </ExternalLink>
+        ,{" "}
+        <ExternalLink href="https://reichlab.io/metrocast-dashboard/">
+          Flu MetroCast
+        </ExternalLink>
+        ,{" "}
+        <ExternalLink href="https://github.com/CDCgov/covid19-forecast-hub">
+          COVID-19
+        </ExternalLink>{" "}
+        and{" "}
+        <ExternalLink href="https://github.com/CDCgov/rsv-forecast-hub">
+          RSV
+        </ExternalLink>{" "}
+        Forecast Hubs, the modeling teams who submit their forecasts to them
+        every week, and the surveillance data from CDC&apos;s{" "}
+        <ExternalLink href="https://data.cdc.gov/Public-Health-Surveillance/Weekly-Hospital-Respiratory-Data-HRD-Metrics-by-Ju/ua7e-t2fy/about_data">
+          NHSN
+        </ExternalLink>{" "}
+        and{" "}
+        <ExternalLink href="https://www.cdc.gov/nssp/index.html">
+          NSSP
+        </ExternalLink>
+        .
+      </Text>
+      <Text size="sm">
+        This page is new, and we are looking for ways to make it more useful.
+        What do you need that is not there? What would you change? Please send
+        us even very short feedback using the button below.
+      </Text>
+      <Group>
+        <Button
+          component="a"
+          href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
+            `RespiLens state summary feedback (${stateName})`,
+          )}`}
+          variant="light"
+          leftSection={<IconMail size={16} />}
+        >
+          Send us your ideas
+        </Button>
+      </Group>
+    </Stack>
+  </Paper>
+);
+
 const StateSummaryPage = () => {
   const { location, date } = useParams();
   const navigate = useNavigate();
@@ -1116,6 +1182,8 @@ const StateSummaryPage = () => {
               ))}
             </Tabs>
           )}
+
+          {sections && <FeedbackBox stateName={config.name} />}
         </Stack>
       </Container>
     </>
