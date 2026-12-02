@@ -407,7 +407,9 @@ export const MetroPlotCard = ({
     return calculateYRange(plotData, range);
   }, [plotData, xAxisRange, defRange, calculateYRange]);
 
-  const hasForecasts = hasForecastTraces;
+  const hasForecasts = hasForecastTraces || sampleTraces.length > 0;
+  const showNoForecastMessage =
+    !showMedian && !show50 && !show95 && !showSampleTrajectories;
   const base = getBaseChartLayout(colorScheme, { compact: isSmall });
   const isTransformedScale =
     normalizedChartScale === "sqrt" || normalizedChartScale === "log2";
@@ -427,7 +429,7 @@ export const MetroPlotCard = ({
         </Text>
       )}
 
-      {!hasForecasts && (
+      {showNoForecastMessage && (
         <Box
           style={{
             position: "absolute",
@@ -504,7 +506,7 @@ export const MetroPlotCard = ({
         }}
         config={{ ...PLOT_CONFIG, staticPlot: isSmall }}
         onRelayout={(e) => {
-          const newRange = getRelayoutXRange(e, projectionsData);
+          const newRange = getRelayoutXRange(e, plotData);
           if (
             newRange &&
             JSON.stringify(xAxisRange) !== JSON.stringify(newRange)
@@ -719,6 +721,7 @@ const MetroCastView = ({
             intervalVisibility={intervalVisibility}
             showLegend={showLegend}
             showNowcasts={showNowcasts}
+            showSampleTrajectories={showSampleTrajectories}
             showOtherGroundTruthSeasons={showOtherGroundTruthSeasons}
             span={metrocastSpan}
             colorSeed={colorSeed}
