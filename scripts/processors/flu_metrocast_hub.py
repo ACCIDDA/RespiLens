@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 
+from helper import samples_to_peaks
 from hub_dataset_processor import HubDataProcessorBase, HubDatasetConfig
 
 SAMPLE_TRAJECTORY_COUNT = 30
@@ -40,6 +41,16 @@ class FluMetrocastDataProcessor(HubDataProcessorBase):
         )
         if sample_rows is not None and not sample_rows.empty:
             self._add_sample_trajectories(sample_rows)
+            self._add_peaks(sample_rows)
+
+    def _add_peaks(self, samples: pd.DataFrame) -> None:
+        """Peak size and week of the long-term models, from all their sample seasons
+        with the season's observed weeks (see helper.samples_to_peaks)."""
+        samples = samples[samples['location'].isin(self.locations_in_this_dump)]
+        for location, location_peaks in samples_to_peaks(samples, target_data=self.target_data).items():
+            payload = self.output_dict.get(f'{location}_{self.config.file_suffix}.json')
+            if payload is not None and location_peaks:
+                payload['peaks'] = location_peaks
 
     def _add_sample_trajectories(self, samples: pd.DataFrame) -> None:
         """Attach up to 30 complete submitted paths per date, target, and model."""
