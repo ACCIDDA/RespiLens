@@ -233,6 +233,51 @@ def test_metrocast_exports_complete_deterministic_sample_trajectories():
     assert first_week["values"][first_week["quantiles"].index(0.5)] == 19.5
 
 
+def test_metrocast_peaks_cover_the_whole_season_of_long_term_samples():
+    reference_date = datetime.date(2026, 10, 31)
+    target = "Flu ED visits pct"
+    seasons = {
+        # Long-term model (6 weeks): one season peaks in week 2, the other stays below
+        # the week observed before the forecast
+        "long": {"S1": [1, 2, 5, 3, 2, 1], "S2": [1, 1, 1, 1, 1, 1]},
+        # A 4-week model has no peak forecast
+        "short": {"S1": [9, 9, 9, 9]},
+    }
+    samples = pd.DataFrame([
+        {
+            "location": "denver", "reference_date": reference_date, "target": target,
+            "model_id": model, "target_end_date": reference_date + datetime.timedelta(weeks=week),
+            "horizon": None, "output_type": "sample", "output_type_id": sample, "value": value,
+        }
+        for model, paths in seasons.items()
+        for sample, path in paths.items()
+        for week, value in enumerate(path)
+    ])
+    for col in ("location", "model_id", "target"):
+        samples[col] = samples[col].astype("category")
+    forecasts = hubverse_df_preprocessor(samples, filter_nowcasts=False)
+    locations = pd.DataFrame([{
+        "location": "denver", "original_location_code": "688",
+        "location_name": "Denver, CO", "population": 2973329,
+    }])
+    observed_week = datetime.date(2026, 10, 24)
+    truth = pd.DataFrame([
+        # As of the forecast date the week before it was 3; a later revision (unseen then) is 8
+        {"location": "denver", "target": target, "as_of": reference_date,
+         "target_end_date": observed_week, "observation": 3},
+        {"location": "denver", "target": target, "as_of": datetime.date(2026, 11, 14),
+         "target_end_date": observed_week, "observation": 8},
+    ])
+    payload = FluMetrocastDataProcessor(forecasts, locations, truth, samples).output_dict["denver_flu_metrocast.json"]
+
+    peaks = payload["peaks"][reference_date.isoformat()]
+    assert set(peaks[f"peak {target}"]) == {"long"}
+    size = peaks[f"peak {target}"]["long"]["predictions"]
+    assert size["values"][size["quantiles"].index(0.5)] == 4  # median of 5 and the observed 3
+    week = peaks[f"peak week {target}"]["long"]["predictions"]
+    assert week == {"peak week": ["2026-10-24", "2026-11-14"], "probabilities": [0.5, 0.5]}
+
+
 @pytest.mark.parametrize("include_current_forecast", [True, False])
 def test_metrocast_uses_current_hub_locations(include_current_forecast):
     rows = [

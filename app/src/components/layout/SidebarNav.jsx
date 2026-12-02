@@ -15,6 +15,7 @@ import {
   IconTool,
   IconChartScatter,
   IconInfoCircle,
+  IconMap2,
 } from "@tabler/icons-react";
 import { useView } from "../../hooks/useView";
 import { APP_CONFIG } from "../../config/app";
@@ -117,6 +118,15 @@ const SidebarNav = ({ onNavigate }) => {
           setViewAndLocation("frontpage", APP_CONFIG.defaultLocation);
           onNavigate?.();
         }}
+      />
+
+      <NavRow
+        component={Link}
+        to="/summary"
+        icon={IconMap2}
+        label="State Summaries"
+        active={path.startsWith("/summary")}
+        onClick={onNavigate}
       />
 
       <ViewSelector

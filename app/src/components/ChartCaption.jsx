@@ -5,7 +5,7 @@ import LastFetched from "./LastFetched";
 import AboutHubOverlay from "./AboutHubOverlay";
 import { ChartAboutContext } from "../contexts/ChartAboutContext";
 
-const FORECAST_NOTE =
+export const FORECAST_NOTE =
   "Forecasts should be interpreted with great caution and may not reliably predict rapid changes in disease trends.";
 
 // Plotly lays out its plot area (and the minimap under it) inside margins

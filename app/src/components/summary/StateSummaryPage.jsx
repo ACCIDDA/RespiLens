@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Accordion,
+  Alert,
+  Anchor,
+  Button,
   ActionIcon,
   Badge,
   Box,
@@ -14,6 +17,7 @@ import {
   Select,
   SimpleGrid,
   Stack,
+  Switch,
   Tabs,
   Text,
   Title,
@@ -22,11 +26,18 @@ import {
 } from "@mantine/core";
 import {
   IconAdjustmentsHorizontal,
+  IconAlertTriangle,
   IconChevronLeft,
   IconChevronRight,
+  IconMail,
+  IconMapPin,
 } from "@tabler/icons-react";
 import Seo from "../Seo";
 import NotFoundPage from "../NotFoundPage";
+import AboutHubOverlay from "../AboutHubOverlay";
+import LastFetched from "../LastFetched";
+import { FORECAST_NOTE } from "../ChartCaption";
+import { getChartAbout } from "../../config/aboutHubs";
 import { MetroPlotCard } from "../views/MetroCastView";
 import ForecastChartControls from "../controls/ForecastChartControls";
 import { useView } from "../../hooks/useView";
@@ -39,6 +50,7 @@ import {
 } from "../../utils/nsspGeo";
 import { DistrictComparison, StateComparison } from "./SummaryComparison";
 import { getModelColor } from "../../config";
+import { STATE_OPTIONS, SUMMARY_STATES } from "./summaryStates";
 import { shiftDateStringByDays as shift } from "../../constants/chart";
 import {
   describeSeries,
@@ -46,19 +58,8 @@ import {
   seriesSentence,
 } from "./summaryNarrative";
 
-// Proof of concept: one state. Each entry says where its data lives.
-const SUMMARY_STATES = {
-  UT: {
-    name: "Utah",
-    flusight: "flusight/UT_flu.json",
-    metrocast: "flumetrocast/utah_flu_metrocast.json",
-    covid: "covid19forecasthub/UT_covid19.json",
-    rsv: "rsvforecasthub/UT_rsv.json",
-  },
-};
-
 const FLUSIGHT = "FluSight-ensemble";
-// MetroCast's two ensembles share flu's ED chart: the 4-week one (named
+// MetroCast's two ensembles share a flu chart: the 4-week one (named
 // _short, or _mean last season) and the one through the end of the season
 const MC_4WK = "MetroCast ensemble (4 weeks)";
 const MC_SEASON = "MetroCast ensemble (full season)";
@@ -85,6 +86,9 @@ const FLU_ED = "Flu ED visits pct";
 // Same NSSP signal as MetroCast's, as a proportion instead of a percent
 const FLU_ED_FLUSIGHT = "wk inc flu prop ed visits";
 const FLU_HOSP = "wk inc flu hosp";
+// MetroCast's California target: NHSN admissions, as FluSight's
+const FLU_HOSP_MC = "Flu hosp admits";
+const METROCAST_TARGETS = [FLU_ED, FLU_HOSP_MC];
 
 // COVID-19 and RSV: one hub each, same two targets as FluSight
 const OTHER_HUBS = [
@@ -107,6 +111,23 @@ const OTHER_HUBS = [
     hospTarget: "wk inc rsv hosp",
   },
 ];
+
+// Where the data comes from: each source's About window (the forecast
+// pages') and its "last fetched" time
+const SOURCES = {
+  flusight: { about: "flu_forecasts", meta: "flusight/metadata.json" },
+  metrocast: {
+    about: "metrocast_forecasts",
+    meta: "flumetrocast/metadata.json",
+  },
+  covid: { about: "covid_forecasts", meta: "covid19forecasthub/metadata.json" },
+  rsv: { about: "rsv_forecasts", meta: "rsvforecasthub/metadata.json" },
+};
+
+// The charts' titles in the contents row
+const CHART_SHORT_TITLES = {
+  "Emergency department visits": "ED visits",
+};
 
 const RATE_CHANGE_LABELS = {
   large_decrease: "Large decrease",
@@ -141,6 +162,61 @@ const metrocastEnsembles = (targetData) =>
       targetData?.[names.find((m) => targetData?.[m])],
     ]),
   );
+
+// The target a MetroCast location forecasts: ED visits, or hospital
+// admissions (California)
+const metrocastTarget = (locationData) =>
+  METROCAST_TARGETS.find((t) => locationData?.ground_truth?.[t]);
+
+// MetroCast's full-season peak forecast (size and week, from its sample
+// seasons) of `target` on a date, under its display name, in the shape of
+// `peaks` for a chart of target `as`
+const metrocastSeasonPeaks = (peaks, date, target, as = target) => {
+  const pick = (t) => {
+    const models = peaks?.[date]?.[t];
+    const name = METROCAST_ENSEMBLES[MC_SEASON].find((m) => models?.[m]);
+    return name && models[name];
+  };
+  const size = pick(`peak ${target}`);
+  const week = pick(`peak week ${target}`);
+  if (!size || !week) return null;
+  return {
+    [date]: {
+      [`peak ${as}`]: { [MC_SEASON]: size },
+      [`peak week ${as}`]: { [MC_SEASON]: week },
+    },
+  };
+};
+
+// Both MetroCast ensembles' sample trajectories of `target` on a date, under
+// their display names, in the shape of `sample_trajectories` for a chart of
+// target `as`
+const metrocastSamples = (samples, date, target, as = target) => {
+  const byModel = samples?.[date]?.[target];
+  const found = Object.fromEntries(
+    Object.entries(METROCAST_ENSEMBLES)
+      .map(([label, names]) => [
+        label,
+        byModel?.[names.find((m) => byModel?.[m])],
+      ])
+      .filter(([, group]) => group),
+  );
+  return Object.keys(found).length ? { [date]: { [as]: found } } : null;
+};
+
+// One series from two sources, the second's values winning on shared weeks
+// (MetroCast's copy of NHSN admissions is the more recent one)
+const mergeGroundTruth = (base, key, extra, extraKey) => {
+  const values = new Map(
+    (base?.dates || []).map((d, i) => [d, base[key]?.[i]]),
+  );
+  (extra?.dates || []).forEach((d, i) => {
+    const v = extra[extraKey]?.[i];
+    if (v != null) values.set(d, v);
+  });
+  const dates = [...values.keys()].sort();
+  return { dates, [key]: dates.map((d) => values.get(d)) };
+};
 
 const scaleForecast = (forecast, factor) =>
   forecast && {
@@ -221,6 +297,7 @@ const rateChangeTile = (forecast, date) => {
 /**
  * One statewide chart: an observed series, the forecasts drawn on it (in
  * drawing order) and its boxes. `tiles` names the models that get one.
+ * Only what has data is kept: `hasData` says whether to show the chart.
  */
 const buildChart = ({
   groundTruth,
@@ -230,40 +307,63 @@ const buildChart = ({
   models,
   tiles,
   extraTiles = [],
+  peaks = null,
+  samples = null,
+  extraTraces = [],
   ...rest
 }) => {
   const latest = latestObserved(groundTruth, target, date);
   const present = Object.fromEntries(
     Object.entries(models).filter(([, forecast]) => forecast),
   );
+  const hasData =
+    (groundTruth?.[target] || []).some((v) => v != null) ||
+    Object.keys(present).length > 0 ||
+    Boolean(peaks) ||
+    extraTraces.length > 0;
   return {
     ...rest,
     target,
+    hasData,
+    extraTraces,
     data: {
       ground_truth: groundTruth,
       forecasts: { [date]: { [target]: present } },
+      ...(peaks && { peaks }),
+      ...(samples && { sample_trajectories: samples }),
     },
     models: Object.keys(present),
     facts: describeSeries(groundTruth, target, date, unit.floor),
     tiles: [
-      {
+      latest && {
         label: "Reported",
-        value: latest && unit.format(latest.value),
-        detail: latest && `Week ending ${formatDate(latest.date)}`,
+        value: unit.format(latest.value),
+        detail: `Week ending ${formatDate(latest.date)}`,
       },
-      ...tiles.map(([model, label]) =>
-        forecastTile(label, model, models[model], latest, unit),
-      ),
+      ...tiles
+        .filter(([model]) => present[model])
+        .map(([model, label]) =>
+          forecastTile(label, model, present[model], latest, unit),
+        ),
       ...extraTiles,
-    ],
+    ].filter((tile) => tile?.value != null),
   };
 };
 
-// Flu: FluSight and MetroCast at state level, FluSight's peak forecast on the
-// admissions chart (drawn as in the peak view), and MetroCast's counties
+const PEAK_NOTE = (who) =>
+  ` The point${who.length > 1 ? "s" : ""} with error bars ${who.length > 1 ? "are" : "is"} ${who.join(" and ")} forecast${who.length > 1 ? "s" : ""} of this season's peak: how high it gets, and in which week.`;
+
+// Flu: FluSight at state level, and MetroCast on the chart of the target it
+// forecasts (ED visits; hospital admissions in California), with the peak
+// forecasts (FluSight's drawn as in the peak view), and MetroCast's districts
 const fluSection = (data, date, stateCode, intervals) => {
   const fs = data.flusight?.forecasts?.[date] || {};
-  const mc = metrocastEnsembles(data.metrocast?.forecasts?.[date]?.[FLU_ED]);
+  const mcTarget = metrocastTarget(data.metrocast);
+  const mcOn = { [FLU_ED]: "ed", [FLU_HOSP_MC]: "hosp" }[mcTarget];
+  const mc = metrocastEnsembles(data.metrocast?.forecasts?.[date]?.[mcTarget]);
+  // In drawing order: the wide season band underneath
+  const mcModels = { [MC_SEASON]: mc[MC_SEASON], [MC_4WK]: mc[MC_4WK] };
+  const mcTiles = [[MC_4WK, "MetroCast ensemble"]];
   const peak = data.flusight?.peaks?.[date];
   const peakTraces = buildPeakForecastTraces({
     peaks: data.flusight?.peaks,
@@ -282,38 +382,79 @@ const fluSection = (data, date, stateCode, intervals) => {
     .sort()
     .at(-1);
   const [year, month] = date.split("-").map(Number);
+  const both =
+    " This target is forecast independently by FluSight and by MetroCast.";
 
+  const edPeaks =
+    mcOn === "ed" && metrocastSeasonPeaks(data.metrocast?.peaks, date, FLU_ED);
   const ed = buildChart({
     title: "Emergency department visits",
-    subtitle:
-      "Percent of emergency department visits due to influenza (NSSP), statewide. This target is forecast independently by FluSight and by MetroCast.",
+    subtitle: `Percent of emergency department visits due to influenza (NSSP), statewide.${mcOn === "ed" ? both : ""}${edPeaks ? PEAK_NOTE(["MetroCast's full-season"]) : ""}`,
     groundTruth:
-      data.metrocast?.ground_truth ??
-      percentGroundTruth(data.flusight?.ground_truth, FLU_ED_FLUSIGHT, FLU_ED),
+      mcOn === "ed"
+        ? data.metrocast.ground_truth
+        : percentGroundTruth(
+            data.flusight?.ground_truth,
+            FLU_ED_FLUSIGHT,
+            FLU_ED,
+          ),
     target: FLU_ED,
     unit: PERCENT,
     date,
-    // In drawing order: the wide season band underneath
     models: {
-      [MC_SEASON]: mc[MC_SEASON],
-      [MC_4WK]: mc[MC_4WK],
+      ...(mcOn === "ed" && mcModels),
       [FLUSIGHT]: scaleForecast(fs[FLU_ED_FLUSIGHT]?.[FLUSIGHT], 100),
     },
-    tiles: [
-      [FLUSIGHT, "FluSight ensemble"],
-      [MC_4WK, "MetroCast ensemble"],
-    ],
+    peaks: edPeaks || null,
+    samples:
+      mcOn === "ed"
+        ? metrocastSamples(data.metrocast?.sample_trajectories, date, FLU_ED)
+        : null,
+    sources: ["flusight", ...(mcOn === "ed" ? ["metrocast"] : [])],
+    tiles: [[FLUSIGHT, "FluSight ensemble"], ...(mcOn === "ed" ? mcTiles : [])],
   });
+
+  const hospPeaks =
+    mcOn === "hosp" &&
+    metrocastSeasonPeaks(data.metrocast?.peaks, date, FLU_HOSP_MC, FLU_HOSP);
+  const hospPeakNote = [
+    peakTraces.length > 0 && "the FluSight ensemble's",
+    hospPeaks && "MetroCast's full-season",
+  ].filter(Boolean);
   const hosp = buildChart({
     title: "Hospital admissions",
-    subtitle:
-      "Weekly confirmed influenza hospital admissions (NHSN), statewide. The point with error bars is the FluSight ensemble's forecast of this season's peak: how high it gets, and in which week.",
-    groundTruth: data.flusight?.ground_truth,
+    subtitle: `Weekly confirmed influenza hospital admissions (NHSN), statewide.${mcOn === "hosp" ? both : ""}${hospPeakNote.length ? PEAK_NOTE(hospPeakNote) : ""}`,
+    groundTruth:
+      mcOn === "hosp"
+        ? mergeGroundTruth(
+            data.flusight?.ground_truth,
+            FLU_HOSP,
+            data.metrocast.ground_truth,
+            FLU_HOSP_MC,
+          )
+        : data.flusight?.ground_truth,
     target: FLU_HOSP,
     unit: COUNT,
     date,
-    models: { [FLUSIGHT]: fs[FLU_HOSP]?.[FLUSIGHT] },
-    tiles: [[FLUSIGHT, "FluSight ensemble"]],
+    models: {
+      ...(mcOn === "hosp" && mcModels),
+      [FLUSIGHT]: fs[FLU_HOSP]?.[FLUSIGHT],
+    },
+    peaks: hospPeaks || null,
+    samples:
+      mcOn === "hosp"
+        ? metrocastSamples(
+            data.metrocast?.sample_trajectories,
+            date,
+            FLU_HOSP_MC,
+            FLU_HOSP,
+          )
+        : null,
+    sources: ["flusight", ...(mcOn === "hosp" ? ["metrocast"] : [])],
+    tiles: [
+      [FLUSIGHT, "FluSight ensemble"],
+      ...(mcOn === "hosp" ? mcTiles : []),
+    ],
     extraTiles: [
       rateChangeTile(fs["wk flu hosp rate change"]?.[FLUSIGHT], date),
     ],
@@ -324,11 +465,68 @@ const fluSection = (data, date, stateCode, intervals) => {
     },
   });
 
+  // MetroCast's full-season peak, on whichever chart it is drawn
+  const mcPeaks = edPeaks || hospPeaks;
+  const mcChart = mcOn === "ed" ? ed : hosp;
+  const mcPeakSentence =
+    mcPeaks &&
+    peakSentence(
+      Object.values(mcPeaks[date])[0][MC_SEASON].predictions,
+      Object.values(mcPeaks[date])[1][MC_SEASON].predictions,
+      mcChart.facts?.peak,
+      mcOn === "ed" ? PERCENT.format : COUNT.format,
+      mcChart.facts?.latest?.date,
+      mcOn === "ed"
+        ? "The MetroCast full-season ensemble forecasts this season's share of ED visits due to flu to peak at"
+        : "The MetroCast full-season ensemble forecasts this season's hospital admissions to peak at",
+      mcOn === "ed" ? "" : " a week",
+    );
+
+  const subLocations = data.subLocations
+    .map((l) => {
+      const target = metrocastTarget(l.data) ?? FLU_ED;
+      const ens = metrocastEnsembles(l.data.forecasts?.[date]?.[target]);
+      const models = [MC_SEASON, MC_4WK].filter((m) => ens[m]);
+      return {
+        key: l.abbreviation,
+        title: l.location_name.replace(`, ${stateCode}`, ""),
+        target,
+        models,
+        hasData:
+          models.length > 0 ||
+          (l.data.ground_truth?.[target] || []).some((v) => v != null),
+        data: {
+          ground_truth: l.data.ground_truth,
+          forecasts: { [date]: { [target]: ens } },
+          peaks: metrocastSeasonPeaks(l.data.peaks, date, target),
+          sample_trajectories: metrocastSamples(
+            l.data.sample_trajectories,
+            date,
+            target,
+          ),
+        },
+      };
+    })
+    .filter((l) => l.hasData);
+  const subsHosp = subLocations[0]?.target === FLU_HOSP_MC;
+  const subMeasure = subsHosp
+    ? "Weekly influenza hospital admissions"
+    : "Percent of emergency department visits due to influenza";
+  const subsNote = subsHosp
+    ? " The map and ranking compare admissions per 100,000 people."
+    : "";
+
   return {
     key: "flu",
     label: "Flu",
+    source: "flusight",
+    sources: [
+      "flusight",
+      ...(data.metrocast || subLocations.length ? ["metrocast"] : []),
+    ],
     brief: [
       seriesSentence("Reported flu ED visits were", ed.facts, PERCENT.format),
+      mcOn === "ed" && mcPeakSentence,
       seriesSentence(
         "Reported weekly flu hospital admissions were",
         hosp.facts,
@@ -341,25 +539,19 @@ const fluSection = (data, date, stateCode, intervals) => {
         COUNT.format,
         hosp.facts?.latest?.date,
       ),
+      mcOn === "hosp" && mcPeakSentence,
     ],
-    charts: [ed, hosp],
-    subLocations: data.subLocations.map((l) => {
-      const ens = metrocastEnsembles(l.data.forecasts?.[date]?.[FLU_ED]);
-      return {
-        key: l.abbreviation,
-        title: l.location_name.replace(`, ${stateCode}`, ""),
-        models: [MC_SEASON, MC_4WK].filter((m) => ens[m]),
-        data: {
-          ground_truth: l.data.ground_truth,
-          forecasts: { [date]: { [FLU_ED]: ens } },
-        },
-      };
-    }),
+    charts: [ed, hosp].filter((c) => c.hasData),
+    subLocations,
+    subsSubtitle: subLocations.some((l) => l.models.length)
+      ? `${subMeasure} in each health district, with MetroCast's 4-week and full-season ensemble forecasts, and the full-season ensemble's forecast of the peak.${subsNote}`
+      : `${subMeasure} in each health district. MetroCast has no district forecasts for this date, so only observed data is shown.${subsNote}`,
   };
 };
 
+// COVID-19 or RSV; nothing without the hub's file
 const hubSection = (hub, hubData, date) => {
-  if (!hubData) return { ...hub, missing: `No ${hub.hubName} data.` };
+  if (!hubData) return null;
   const fc = hubData.forecasts?.[date] || {};
   const gt = hubData.ground_truth;
   const tiles = [[hub.ensemble, `${hub.hubName} ensemble`]];
@@ -373,6 +565,7 @@ const hubSection = (hub, hubData, date) => {
     models: {
       [hub.ensemble]: scaleForecast(fc[hub.edTarget]?.[hub.ensemble], 100),
     },
+    sources: [hub.key],
     tiles,
   });
   const hosp = buildChart({
@@ -383,6 +576,7 @@ const hubSection = (hub, hubData, date) => {
     unit: COUNT,
     date,
     models: { [hub.ensemble]: fc[hub.hospTarget]?.[hub.ensemble] },
+    sources: [hub.key],
     tiles,
   });
   return {
@@ -399,7 +593,9 @@ const hubSection = (hub, hubData, date) => {
         COUNT.format,
       ),
     ],
-    charts: [ed, hosp],
+    charts: [ed, hosp].filter((c) => c.hasData),
+    source: hub.key,
+    sources: [hub.key],
   };
 };
 
@@ -433,9 +629,47 @@ const StatTile = ({ label, value, detail, color, delta }) => (
   </Paper>
 );
 
-// One target or comparison in a disease tab, collapsible (see DiseasePanel)
-const Section = ({ title, subtitle, children }) => (
-  <Accordion.Item value={title}>
+// "From FluSight, last fetched: ..." as under the forecast pages' charts:
+// each source's name opens its About window; with several, each says when
+// it was fetched
+const SourceCaption = ({ sources, updated }) => (
+  <Text size="xs" c="dimmed" lh={1.5}>
+    From{" "}
+    {sources.map((key, i) => {
+      const about = getChartAbout(SOURCES[key].about);
+      const when = updated?.[key] && <LastFetched timestamp={updated[key]} />;
+      return (
+        <Fragment key={key}>
+          {i > 0 && (i === sources.length - 1 ? " and " : ", ")}
+          <AboutHubOverlay
+            title={about.title}
+            renderTrigger={(open) => (
+              <Anchor component="button" size="xs" onClick={open}>
+                {about.sourceLabel}
+              </Anchor>
+            )}
+          >
+            {about.content}
+          </AboutHubOverlay>
+          {when && (sources.length > 1 ? <> ({when})</> : <>, {when}</>)}
+        </Fragment>
+      );
+    })}
+  </Text>
+);
+
+// One target or comparison in a disease tab, collapsible (see DiseasePanel),
+// with where its data comes from at the bottom
+const sectionId = (title) =>
+  `summary-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
+const Section = ({ title, subtitle, sources, updated, children }) => (
+  <Accordion.Item
+    value={title}
+    id={sectionId(title)}
+    // Clear of the mobile header when jumped to
+    style={{ scrollMarginTop: 72 }}
+  >
     <Accordion.Control>
       <Title order={3}>{title}</Title>
     </Accordion.Control>
@@ -447,6 +681,9 @@ const Section = ({ title, subtitle, children }) => (
           </Text>
         )}
         {children}
+        {sources?.length > 0 && (
+          <SourceCaption sources={sources} updated={updated} />
+        )}
       </Stack>
     </Accordion.Panel>
   </Accordion.Item>
@@ -471,6 +708,11 @@ const SummaryPlot = ({ bounds, ...props }) => {
   return (
     <MetroPlotCard
       {...props}
+      // Only where MetroCast drew some: the others would say they have none
+      showSampleTrajectories={
+        props.showSampleTrajectories &&
+        Boolean(props.locationData.sample_trajectories)
+      }
       getDefaultRange={getDefaultRange}
       xAxisRange={range}
       setXAxisRange={setRange}
@@ -478,110 +720,291 @@ const SummaryPlot = ({ bounds, ...props }) => {
   );
 };
 
+// Beside a chart with MetroCast's forecasts: the full-season ensemble's
+// weekly quantiles beside its peak (or the peak alone), and the ensembles'
+// sample trajectories. Each one setting for the whole page.
+const MetroCastSwitches = ({
+  quantiles,
+  setQuantiles,
+  samples,
+  setSamples,
+  hasPeaks,
+  hasSamples,
+}) => (
+  <Group justify="flex-end" gap="lg">
+    {hasSamples && (
+      <Tooltip
+        label="Some of the possible weekly paths the MetroCast ensembles simulated, one thin line each"
+        openDelay={300}
+      >
+        <Switch
+          size="xs"
+          label="Sample trajectories"
+          checked={samples}
+          onChange={(e) => setSamples(e.currentTarget.checked)}
+        />
+      </Tooltip>
+    )}
+    {hasPeaks && (
+      <Tooltip
+        label="MetroCast's full-season ensemble: its weekly quantiles beside its peak forecast, or the peak alone"
+        openDelay={300}
+      >
+        <Switch
+          size="xs"
+          label="Full-season quantiles"
+          checked={quantiles}
+          onChange={(e) => setQuantiles(e.currentTarget.checked)}
+        />
+      </Tooltip>
+    )}
+  </Group>
+);
+
 // `compare`: the all-locations snapshot for this disease and date, with the
 // map shapes, for the comparisons with other states and between districts
-const DiseasePanel = ({ section, chartProps, compare }) => {
-  if (section.missing)
+const DiseasePanel = ({
+  section,
+  chartProps,
+  compare,
+  setShowSeasonQuantiles,
+  setShowSamples,
+  updated,
+}) => {
+  // The switches, for the charts that have something for them
+  const switches = (datasets) => {
+    const hasPeaks = datasets.some((d) => d.peaks);
+    const hasSamples = datasets.some((d) => d.sample_trajectories);
     return (
-      <Text size="sm" c="dimmed" fs="italic">
-        {section.missing}
-      </Text>
+      (hasPeaks || hasSamples) && (
+        <MetroCastSwitches
+          quantiles={chartProps.showLongTermQuantiles}
+          setQuantiles={setShowSeasonQuantiles}
+          samples={chartProps.showSampleTrajectories}
+          setSamples={setShowSamples}
+          hasPeaks={hasPeaks}
+          hasSamples={hasSamples}
+        />
+      )
     );
+  };
   const sentences = section.brief.filter(Boolean);
   const subs = section.subLocations;
-  const compareTitle = compare?.stateName
-    ? `Compare ${compare.stateName} with other states`
-    : null;
-  const briefTitle = "Compared with last season";
-  const subsTitle = "Counties and health districts";
+  const compareTitle = "National comparison";
+  const briefTitle = "Comparison with last season";
+  const subsTitle = `Local forecasts in ${subs?.length} health district${subs?.length === 1 ? "" : "s"}`;
   // Every section starts open: other states first, then the charts, then
   // last season
-  const titles = [
-    compare?.day && compareTitle,
-    ...section.charts.map((chart) => chart.title),
-    subs && subsTitle,
-    sentences.length > 0 && briefTitle,
+  // Only with a row for the state: Puerto Rico has no ED visits
+  const hasCompare = ["ed", "hosp"].some(
+    (m) => compare?.day?.[m]?.[compare.stateCode],
+  );
+  // The contents, in page order, with short labels; the districts stand
+  // out, being easy to miss at the bottom
+  const contents = [
+    hasCompare && { title: compareTitle, label: compareTitle },
+    ...section.charts.map((chart) => ({
+      title: chart.title,
+      label: CHART_SHORT_TITLES[chart.title] ?? chart.title,
+    })),
+    subs?.length > 0 && {
+      title: subsTitle,
+      label: subsTitle,
+      highlight: true,
+    },
+    sentences.length > 0 && { title: briefTitle, label: briefTitle },
   ].filter(Boolean);
+  const [open, setOpen] = useState(() => contents.map((c) => c.title));
+  // Open the section if it was collapsed, then scroll to it
+  const jumpTo = (title) => {
+    setOpen((current) =>
+      current.includes(title) ? current : [...current, title],
+    );
+    requestAnimationFrame(() =>
+      document
+        .getElementById(sectionId(title))
+        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
   return (
-    <Accordion
-      multiple
-      defaultValue={titles}
-      variant="separated"
-      chevronPosition="left"
-    >
-      {compare?.day && (
-        <Section
-          title={compareTitle}
-          subtitle="The latest reported week, and the hub ensemble's forecast for each of the 2 to 4 weeks after it. Hospital admissions are per 100,000 people."
-        >
-          <StateComparison {...compare} geo={compare.geo.states} />
-        </Section>
+    <>
+      {contents.length > 1 && (
+        <Group gap="xs" mb="sm" aria-label="Sections on this tab">
+          <Text size="sm" c="dimmed">
+            Jump to
+          </Text>
+          {contents.map((c) => (
+            <Button
+              key={c.title}
+              size="compact-sm"
+              variant={c.highlight ? "filled" : "light"}
+              color={c.highlight ? undefined : "gray"}
+              leftSection={c.highlight && <IconMapPin size={14} />}
+              onClick={() => jumpTo(c.title)}
+            >
+              {c.label}
+            </Button>
+          ))}
+        </Group>
       )}
-      {section.charts.map((chart) => (
-        <Section
-          key={chart.title}
-          title={chart.title}
-          subtitle={chart.subtitle}
-        >
-          <SimpleGrid cols={{ base: 1, xs: chart.tiles.length }} spacing="sm">
-            {chart.tiles.map((tile) => (
-              <StatTile key={tile.label} {...tile} />
-            ))}
-          </SimpleGrid>
-          <SummaryPlot
-            {...chartProps}
-            locationData={chart.data}
-            selectedTarget={chart.target}
-            selectedModels={chart.models}
-            extraTraces={chart.extraTraces}
-            bounds={chart.bounds}
-          />
-        </Section>
-      ))}
-      {subs && (
-        <Section
-          title={subsTitle}
-          subtitle={
-            subs.some((l) => l.models.length)
-              ? "Percent of emergency department visits due to influenza in each health district, with MetroCast's 4-week and full-season ensemble forecasts."
-              : "Percent of emergency department visits due to influenza in each health district. MetroCast has no district forecasts for this date, so only observed data is shown."
-          }
-        >
-          {compare?.day && (
-            <DistrictComparison {...compare} geo={compare.geo.counties} />
-          )}
-          {/* At most 3 per row, taller than the MetroCast page's tiles */}
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="md">
-            {subs.map((l) => (
-              <Box key={l.key} style={{ minWidth: 0, position: "relative" }}>
-                <SummaryPlot
-                  {...chartProps}
-                  isSmall
-                  tileHeight={220}
-                  title={l.title}
-                  locationData={l.data}
-                  selectedTarget={FLU_ED}
-                  selectedModels={l.models}
-                />
-              </Box>
-            ))}
-          </SimpleGrid>
-        </Section>
-      )}
-      {sentences.length > 0 && (
-        <Section title={briefTitle}>
-          <Stack gap={6}>
-            {sentences.map((s) => (
-              <Text key={s} size="sm">
-                {s}
-              </Text>
-            ))}
-          </Stack>
-        </Section>
-      )}
-    </Accordion>
+      <Accordion
+        multiple
+        value={open}
+        onChange={setOpen}
+        variant="separated"
+        chevronPosition="left"
+      >
+        {hasCompare && (
+          <Section
+            title={compareTitle}
+            subtitle={`${compare.stateName} among all states, and the United States as a whole (dashed): the latest reported week, and the hub ensemble's forecast for each of the 2 to 4 weeks after it. Hospital admissions are per 100,000 people.`}
+            sources={[section.source]}
+            updated={updated}
+          >
+            <StateComparison {...compare} geo={compare.geo.states} />
+          </Section>
+        )}
+        {section.charts.map((chart) => (
+          <Section
+            key={chart.title}
+            title={chart.title}
+            subtitle={chart.subtitle}
+            sources={chart.sources}
+            updated={updated}
+          >
+            {chart.tiles.length > 0 && (
+              <SimpleGrid
+                cols={{ base: 1, xs: chart.tiles.length }}
+                spacing="sm"
+              >
+                {chart.tiles.map((tile) => (
+                  <StatTile key={tile.label} {...tile} />
+                ))}
+              </SimpleGrid>
+            )}
+            {switches([chart.data])}
+            <SummaryPlot
+              {...chartProps}
+              locationData={chart.data}
+              selectedTarget={chart.target}
+              selectedModels={chart.models}
+              extraTraces={chart.extraTraces}
+              bounds={chart.bounds}
+            />
+          </Section>
+        ))}
+        {subs?.length > 0 && (
+          <Section
+            title={subsTitle}
+            subtitle={section.subsSubtitle}
+            sources={["metrocast"]}
+            updated={updated}
+          >
+            {compare?.day && (
+              <DistrictComparison {...compare} geo={compare.geo.counties} />
+            )}
+            {switches(subs.map((l) => l.data))}
+            {/* At most 3 per row, taller than the MetroCast page's tiles */}
+            <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="md">
+              {subs.map((l) => (
+                <Box key={l.key} style={{ minWidth: 0, position: "relative" }}>
+                  <SummaryPlot
+                    {...chartProps}
+                    isSmall
+                    tileHeight={220}
+                    title={l.title}
+                    locationData={l.data}
+                    selectedTarget={l.target}
+                    selectedModels={l.models}
+                  />
+                </Box>
+              ))}
+            </SimpleGrid>
+          </Section>
+        )}
+        {sentences.length > 0 && (
+          <Section
+            title={briefTitle}
+            sources={section.sources}
+            updated={updated}
+          >
+            <Stack gap={6}>
+              {sentences.map((s) => (
+                <Text key={s} size="sm">
+                  {s}
+                </Text>
+              ))}
+            </Stack>
+          </Section>
+        )}
+      </Accordion>
+    </>
   );
 };
+
+const FEEDBACK_EMAIL = "jo.lemaitresamra@gmail.com";
+
+const ExternalLink = ({ href, children }) => (
+  <Anchor href={href} target="_blank" rel="noopener noreferrer" inherit>
+    {children}
+  </Anchor>
+);
+
+// At the end of the page: where it all comes from, and a way to tell us
+// what would make it more useful
+const FeedbackBox = ({ stateName }) => (
+  <Paper withBorder radius="md" p="lg">
+    <Stack gap="sm">
+      <Title order={3}>Help improve this summary</Title>
+      <Text size="sm">
+        RespiLens provides this page as a visualization on top of an important
+        collective effort: the{" "}
+        <ExternalLink href="https://github.com/cdcepi/FluSight-forecast-hub">
+          FluSight
+        </ExternalLink>
+        ,{" "}
+        <ExternalLink href="https://reichlab.io/metrocast-dashboard/">
+          Flu MetroCast
+        </ExternalLink>
+        ,{" "}
+        <ExternalLink href="https://github.com/CDCgov/covid19-forecast-hub">
+          COVID-19
+        </ExternalLink>{" "}
+        and{" "}
+        <ExternalLink href="https://github.com/CDCgov/rsv-forecast-hub">
+          RSV
+        </ExternalLink>{" "}
+        Forecast Hubs, the modeling teams who submit their forecasts to them
+        every week, and the surveillance data from CDC&apos;s{" "}
+        <ExternalLink href="https://data.cdc.gov/Public-Health-Surveillance/Weekly-Hospital-Respiratory-Data-HRD-Metrics-by-Ju/ua7e-t2fy/about_data">
+          NHSN
+        </ExternalLink>{" "}
+        and{" "}
+        <ExternalLink href="https://www.cdc.gov/nssp/index.html">
+          NSSP
+        </ExternalLink>
+        .
+      </Text>
+      <Text size="sm">
+        This page is new, and we are looking for ways to make it more useful.
+        What do you need that is not there? What would you change? Please send
+        us even very short feedback using the button below.
+      </Text>
+      <Group>
+        <Button
+          component="a"
+          href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
+            `RespiLens state summary feedback (${stateName})`,
+          )}`}
+          variant="light"
+          leftSection={<IconMail size={16} />}
+        >
+          Send us your ideas
+        </Button>
+      </Group>
+    </Stack>
+  </Paper>
+);
 
 const StateSummaryPage = () => {
   const { location, date } = useParams();
@@ -599,6 +1022,11 @@ const StateSummaryPage = () => {
   // setting stays local so the forecast pages keep their own
   const [showOtherSeasons, setShowOtherSeasons] = useState(true);
   const [tab, setTab] = useState("flu");
+  // MetroCast's full-season ensemble: its weekly quantiles beside its peak
+  // forecast, unless hidden to see the peak alone
+  const [showSeasonQuantiles, setShowSeasonQuantiles] = useState(true);
+  // Their sample trajectories, on request
+  const [showSamples, setShowSamples] = useState(false);
   const stateCode = location?.toUpperCase();
   const config = SUMMARY_STATES[stateCode];
 
@@ -611,21 +1039,40 @@ const StateSummaryPage = () => {
               console.error(e);
               return null;
             });
-          const [flusight, metrocast, meta, covid, rsv, snapshot] =
+          const [flusight, meta, covid, rsv, snapshot, ...sourceMeta] =
             await Promise.all(
               [
                 config.flusight,
-                config.metrocast,
-                "flumetrocast/metadata.json",
+                SOURCES.metrocast.meta,
                 config.covid,
                 config.rsv,
                 "summary/snapshot.json",
+                SOURCES.flusight.meta,
+                SOURCES.covid.meta,
+                SOURCES.rsv.meta,
               ].map(load),
             );
+          // When each source was last fetched, for the captions
+          const updated = Object.fromEntries(
+            [
+              ["metrocast", meta],
+              ...["flusight", "covid", "rsv"].map((k, i) => [k, sourceMeta[i]]),
+            ].map(([k, m]) => [k, m?.last_updated]),
+          );
+          // MetroCast's statewide location, if it covers this state
+          const mcState = (meta?.locations || []).find(
+            (l) => l.location_name === config.name,
+          );
+          const metrocast = mcState
+            ? await load(
+                `flumetrocast/${mcState.abbreviation}_flu_metrocast.json`,
+              )
+            : null;
+          // Each map on its own: Puerto Rico has no county shapes
           const [states, counties] = await Promise.all([
-            fetchNsspStatesGeoJson(),
-            fetchNsspCountiesGeoJson(stateCode),
-          ]).catch(() => []);
+            fetchNsspStatesGeoJson().catch(() => null),
+            fetchNsspCountiesGeoJson(stateCode).catch(() => null),
+          ]);
           const subLocations = (meta?.locations || [])
             .filter((l) => l.location_name.endsWith(`, ${stateCode}`))
             .sort((a, b) => (b.population || 0) - (a.population || 0));
@@ -639,6 +1086,7 @@ const StateSummaryPage = () => {
             metrocast,
             hubs: { covid, rsv },
             snapshot,
+            updated,
             geo: { states, counties },
             subLocations: subLocations
               .map((l, i) => ({ ...l, data: subData[i] }))
@@ -690,7 +1138,8 @@ const StateSummaryPage = () => {
             ...OTHER_HUBS.map((hub) =>
               hubSection(hub, data.hubs[hub.key], selectedDate),
             ),
-          ]
+            // A disease with nothing to show gets no tab
+          ].filter((section) => section?.charts.length > 0)
         : null,
     [data, selectedDate, stateCode, intervalVisibility],
   );
@@ -699,7 +1148,7 @@ const StateSummaryPage = () => {
     return (
       <NotFoundPage
         title="No summary for this location"
-        detail={`State summaries are only available for ${Object.keys(SUMMARY_STATES).join(", ")} for now.`}
+        detail="State summaries are available for every state, DC and Puerto Rico: use the state's two-letter code, as in /summary/UT."
       />
     );
   }
@@ -714,6 +1163,8 @@ const StateSummaryPage = () => {
     showOtherGroundTruthSeasons: showOtherSeasons,
     // The 4-week and full-season forecasts are drawn together
     span: "season",
+    showLongTermQuantiles: showSeasonQuantiles,
+    showSampleTrajectories: showSamples,
     groundTruthLabel: "Reported",
     modelColorFn: colorOf,
   };
@@ -737,11 +1188,27 @@ const StateSummaryPage = () => {
                 </Badge>
               </Group>
               <Text c="dimmed">
-                Ensemble forecasts from FluSight, MetroCast and the COVID-19 and
-                RSV Forecast Hubs
+                Ensemble forecasts from FluSight
+                {data && !data.metrocast ? "" : ", MetroCast"} and the COVID-19
+                and RSV Forecast Hubs
               </Text>
             </div>
             <Group gap={4} wrap="nowrap">
+              <Select
+                aria-label="State"
+                w={190}
+                mr="xs"
+                searchable
+                allowDeselect={false}
+                value={stateCode}
+                onChange={(code) =>
+                  code &&
+                  navigate(
+                    `/summary/${code}${selectedDate ? `/${selectedDate}` : ""}`,
+                  )
+                }
+                data={STATE_OPTIONS}
+              />
               <ActionIcon
                 variant="default"
                 size="lg"
@@ -798,6 +1265,15 @@ const StateSummaryPage = () => {
             </Group>
           </Group>
 
+          <Alert
+            variant="light"
+            color="orange"
+            icon={<IconAlertTriangle size={18} />}
+            py="xs"
+          >
+            {FORECAST_NOTE}
+          </Alert>
+
           {error && <Text c="red">Could not load the data: {error}</Text>}
           {!sections && !error && (
             <Center h={300}>{loading && <Loader />}</Center>
@@ -806,7 +1282,13 @@ const StateSummaryPage = () => {
           {sections && (
             // One tab per disease. Only the open tab is mounted, so its
             // charts size themselves to the visible panel.
-            <Tabs value={tab} onChange={setTab} keepMounted={false}>
+            <Tabs
+              value={
+                sections.some((s) => s.key === tab) ? tab : sections[0]?.key
+              }
+              onChange={setTab}
+              keepMounted={false}
+            >
               <Tabs.List mb="md">
                 {sections.map((section) => (
                   <Tabs.Tab
@@ -824,6 +1306,9 @@ const StateSummaryPage = () => {
                   <DiseasePanel
                     section={section}
                     chartProps={chartProps}
+                    setShowSeasonQuantiles={setShowSeasonQuantiles}
+                    setShowSamples={setShowSamples}
+                    updated={data.updated}
                     compare={
                       data.snapshot && {
                         day: data.snapshot.dates[selectedDate]?.[section.key],
@@ -839,6 +1324,8 @@ const StateSummaryPage = () => {
               ))}
             </Tabs>
           )}
+
+          {sections && <FeedbackBox stateName={config.name} />}
         </Stack>
       </Container>
     </>
