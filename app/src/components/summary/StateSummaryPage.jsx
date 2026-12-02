@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Accordion,
+  Alert,
+  Anchor,
   ActionIcon,
   Badge,
   Box,
@@ -23,11 +25,16 @@ import {
 } from "@mantine/core";
 import {
   IconAdjustmentsHorizontal,
+  IconAlertTriangle,
   IconChevronLeft,
   IconChevronRight,
 } from "@tabler/icons-react";
 import Seo from "../Seo";
 import NotFoundPage from "../NotFoundPage";
+import AboutHubOverlay from "../AboutHubOverlay";
+import LastFetched from "../LastFetched";
+import { FORECAST_NOTE } from "../ChartCaption";
+import { getChartAbout } from "../../config/aboutHubs";
 import { MetroPlotCard } from "../views/MetroCastView";
 import ForecastChartControls from "../controls/ForecastChartControls";
 import { useView } from "../../hooks/useView";
@@ -101,6 +108,18 @@ const OTHER_HUBS = [
     hospTarget: "wk inc rsv hosp",
   },
 ];
+
+// Where the data comes from: each source's About window (the forecast
+// pages') and its "last fetched" time
+const SOURCES = {
+  flusight: { about: "flu_forecasts", meta: "flusight/metadata.json" },
+  metrocast: {
+    about: "metrocast_forecasts",
+    meta: "flumetrocast/metadata.json",
+  },
+  covid: { about: "covid_forecasts", meta: "covid19forecasthub/metadata.json" },
+  rsv: { about: "rsv_forecasts", meta: "rsvforecasthub/metadata.json" },
+};
 
 const RATE_CHANGE_LABELS = {
   large_decrease: "Large decrease",
@@ -361,6 +380,7 @@ const fluSection = (data, date, stateCode, intervals) => {
       [FLUSIGHT]: scaleForecast(fs[FLU_ED_FLUSIGHT]?.[FLUSIGHT], 100),
     },
     peaks: edPeaks || null,
+    sources: ["flusight", ...(mcOn === "ed" ? ["metrocast"] : [])],
     tiles: [[FLUSIGHT, "FluSight ensemble"], ...(mcOn === "ed" ? mcTiles : [])],
   });
 
@@ -391,6 +411,7 @@ const fluSection = (data, date, stateCode, intervals) => {
       [FLUSIGHT]: fs[FLU_HOSP]?.[FLUSIGHT],
     },
     peaks: hospPeaks || null,
+    sources: ["flusight", ...(mcOn === "hosp" ? ["metrocast"] : [])],
     tiles: [
       [FLUSIGHT, "FluSight ensemble"],
       ...(mcOn === "hosp" ? mcTiles : []),
@@ -454,6 +475,11 @@ const fluSection = (data, date, stateCode, intervals) => {
   return {
     key: "flu",
     label: "Flu",
+    source: "flusight",
+    sources: [
+      "flusight",
+      ...(data.metrocast || subLocations.length ? ["metrocast"] : []),
+    ],
     brief: [
       seriesSentence("Reported flu ED visits were", ed.facts, PERCENT.format),
       mcOn === "ed" && mcPeakSentence,
@@ -495,6 +521,7 @@ const hubSection = (hub, hubData, date) => {
     models: {
       [hub.ensemble]: scaleForecast(fc[hub.edTarget]?.[hub.ensemble], 100),
     },
+    sources: [hub.key],
     tiles,
   });
   const hosp = buildChart({
@@ -505,6 +532,7 @@ const hubSection = (hub, hubData, date) => {
     unit: COUNT,
     date,
     models: { [hub.ensemble]: fc[hub.hospTarget]?.[hub.ensemble] },
+    sources: [hub.key],
     tiles,
   });
   return {
@@ -522,6 +550,8 @@ const hubSection = (hub, hubData, date) => {
       ),
     ],
     charts: [ed, hosp].filter((c) => c.hasData),
+    source: hub.key,
+    sources: [hub.key],
   };
 };
 
@@ -555,8 +585,38 @@ const StatTile = ({ label, value, detail, color, delta }) => (
   </Paper>
 );
 
-// One target or comparison in a disease tab, collapsible (see DiseasePanel)
-const Section = ({ title, subtitle, children }) => (
+// "From FluSight, last fetched: ..." as under the forecast pages' charts:
+// each source's name opens its About window; with several, each says when
+// it was fetched
+const SourceCaption = ({ sources, updated }) => (
+  <Text size="xs" c="dimmed" lh={1.5}>
+    From{" "}
+    {sources.map((key, i) => {
+      const about = getChartAbout(SOURCES[key].about);
+      const when = updated?.[key] && <LastFetched timestamp={updated[key]} />;
+      return (
+        <Fragment key={key}>
+          {i > 0 && (i === sources.length - 1 ? " and " : ", ")}
+          <AboutHubOverlay
+            title={about.title}
+            renderTrigger={(open) => (
+              <Anchor component="button" size="xs" onClick={open}>
+                {about.sourceLabel}
+              </Anchor>
+            )}
+          >
+            {about.content}
+          </AboutHubOverlay>
+          {when && (sources.length > 1 ? <> ({when})</> : <>, {when}</>)}
+        </Fragment>
+      );
+    })}
+  </Text>
+);
+
+// One target or comparison in a disease tab, collapsible (see DiseasePanel),
+// with where its data comes from at the bottom
+const Section = ({ title, subtitle, sources, updated, children }) => (
   <Accordion.Item value={title}>
     <Accordion.Control>
       <Title order={3}>{title}</Title>
@@ -569,6 +629,9 @@ const Section = ({ title, subtitle, children }) => (
           </Text>
         )}
         {children}
+        {sources?.length > 0 && (
+          <SourceCaption sources={sources} updated={updated} />
+        )}
       </Stack>
     </Accordion.Panel>
   </Accordion.Item>
@@ -625,6 +688,7 @@ const DiseasePanel = ({
   chartProps,
   compare,
   setShowSeasonQuantiles,
+  updated,
 }) => {
   const seasonSwitch = (
     <SeasonQuantilesSwitch
@@ -662,6 +726,8 @@ const DiseasePanel = ({
         <Section
           title={compareTitle}
           subtitle="The latest reported week, and the hub ensemble's forecast for each of the 2 to 4 weeks after it. Hospital admissions are per 100,000 people."
+          sources={[section.source]}
+          updated={updated}
         >
           <StateComparison {...compare} geo={compare.geo.states} />
         </Section>
@@ -671,6 +737,8 @@ const DiseasePanel = ({
           key={chart.title}
           title={chart.title}
           subtitle={chart.subtitle}
+          sources={chart.sources}
+          updated={updated}
         >
           {chart.tiles.length > 0 && (
             <SimpleGrid cols={{ base: 1, xs: chart.tiles.length }} spacing="sm">
@@ -691,7 +759,12 @@ const DiseasePanel = ({
         </Section>
       ))}
       {subs?.length > 0 && (
-        <Section title={subsTitle} subtitle={section.subsSubtitle}>
+        <Section
+          title={subsTitle}
+          subtitle={section.subsSubtitle}
+          sources={["metrocast"]}
+          updated={updated}
+        >
           {compare?.day && (
             <DistrictComparison {...compare} geo={compare.geo.counties} />
           )}
@@ -715,7 +788,7 @@ const DiseasePanel = ({
         </Section>
       )}
       {sentences.length > 0 && (
-        <Section title={briefTitle}>
+        <Section title={briefTitle} sources={section.sources} updated={updated}>
           <Stack gap={6}>
             {sentences.map((s) => (
               <Text key={s} size="sm">
@@ -760,14 +833,25 @@ const StateSummaryPage = () => {
               console.error(e);
               return null;
             });
-          const [flusight, meta, covid, rsv, snapshot] = await Promise.all(
+          const [flusight, meta, covid, rsv, snapshot, ...sourceMeta] =
+            await Promise.all(
+              [
+                config.flusight,
+                SOURCES.metrocast.meta,
+                config.covid,
+                config.rsv,
+                "summary/snapshot.json",
+                SOURCES.flusight.meta,
+                SOURCES.covid.meta,
+                SOURCES.rsv.meta,
+              ].map(load),
+            );
+          // When each source was last fetched, for the captions
+          const updated = Object.fromEntries(
             [
-              config.flusight,
-              "flumetrocast/metadata.json",
-              config.covid,
-              config.rsv,
-              "summary/snapshot.json",
-            ].map(load),
+              ["metrocast", meta],
+              ...["flusight", "covid", "rsv"].map((k, i) => [k, sourceMeta[i]]),
+            ].map(([k, m]) => [k, m?.last_updated]),
           );
           // MetroCast's statewide location, if it covers this state
           const mcState = (meta?.locations || []).find(
@@ -796,6 +880,7 @@ const StateSummaryPage = () => {
             metrocast,
             hubs: { covid, rsv },
             snapshot,
+            updated,
             geo: { states, counties },
             subLocations: subLocations
               .map((l, i) => ({ ...l, data: subData[i] }))
@@ -973,6 +1058,15 @@ const StateSummaryPage = () => {
             </Group>
           </Group>
 
+          <Alert
+            variant="light"
+            color="orange"
+            icon={<IconAlertTriangle size={18} />}
+            py="xs"
+          >
+            {FORECAST_NOTE}
+          </Alert>
+
           {error && <Text c="red">Could not load the data: {error}</Text>}
           {!sections && !error && (
             <Center h={300}>{loading && <Loader />}</Center>
@@ -1006,6 +1100,7 @@ const StateSummaryPage = () => {
                     section={section}
                     chartProps={chartProps}
                     setShowSeasonQuantiles={setShowSeasonQuantiles}
+                    updated={data.updated}
                     compare={
                       data.snapshot && {
                         day: data.snapshot.dates[selectedDate]?.[section.key],
