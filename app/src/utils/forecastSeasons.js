@@ -1,9 +1,25 @@
+import { getTracesXExtent } from "./plotRange.js";
+
 const SEASON_START_MONTH_INDEX = 8;
 const SEASON_START_DAY = 1;
 const PEAK_SEASON_START_MONTH_INDEX = 7;
 
 export const FLU_PEAK_GROUND_TRUTH_START = "2025-08-01";
 export const FLU_PEAK_NORMALIZED_X_RANGE = ["2000-08-01", "2001-05-31"];
+export const HISTORICAL_GROUND_TRUTH_LEGEND_GROUP = "historical-ground-truth";
+
+export const extendSliderRangeForHistoricalSeasons = (range, traces) => {
+  if (!range) return range;
+
+  const historicalTraces = traces.filter(
+    (trace) => trace.legendgroup === HISTORICAL_GROUND_TRUTH_LEGEND_GROUP,
+  );
+  const historicalEnd = getTracesXExtent(historicalTraces)?.[1];
+
+  return historicalEnd && historicalEnd > range[1]
+    ? [range[0], historicalEnd]
+    : [...range];
+};
 
 const padNumber = (value) => String(value).padStart(2, "0");
 
@@ -139,7 +155,7 @@ export const buildHistoricalGroundTruthTraces = ({
         type: "scatter",
         mode: "lines",
         name: "Historical Seasons",
-        legendgroup: "historical-ground-truth",
+        legendgroup: HISTORICAL_GROUND_TRUTH_LEGEND_GROUP,
         showlegend: showLegend,
         line: {
           color: "#d3d3d3",

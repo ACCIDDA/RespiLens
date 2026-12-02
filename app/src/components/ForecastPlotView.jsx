@@ -27,6 +27,7 @@ import { useView } from "../hooks/useView";
 import { useChartReset } from "../hooks/useChartReset";
 import { getOfficialModels } from "../utils/forecastleScoring";
 import {
+  extendSliderRangeForHistoricalSeasons,
   getEarliestGroundTruthSeasonStartDate,
   getSeasonDateRange,
   getSeasonStartYear,
@@ -312,7 +313,13 @@ const ForecastPlotView = ({
       xaxis: {
         ...base.xaxis,
         domain: [0, 1],
-        rangeslider: { ...RANGESLIDER_STYLE, range: getDefaultRange(true) },
+        rangeslider: {
+          ...RANGESLIDER_STYLE,
+          range: extendSliderRangeForHistoricalSeasons(
+            getDefaultRange(true),
+            projectionsData,
+          ),
+        },
         rangeselector: getRangeSelector(colorScheme),
         range: copyRange(xAxisRange || defaultRange),
       },
@@ -347,6 +354,7 @@ const ForecastPlotView = ({
     yAxisRange,
     xAxisRange,
     getDefaultRange,
+    projectionsData,
     layoutOverrides,
     normalizedChartScale,
     rawYRange,

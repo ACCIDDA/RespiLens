@@ -49,6 +49,7 @@ import {
   transformValueForScale,
 } from "../../utils/scaleUtils";
 import { getVisiblePredictions } from "../../utils/forecastPredictions";
+import { extendSliderRangeForHistoricalSeasons } from "../../utils/forecastSeasons";
 import { copyRange, getRelayoutXRange } from "../../utils/plotRange";
 import ChartCaption from "../ChartCaption";
 
@@ -469,7 +470,12 @@ export const MetroPlotCard = ({
             rangeslider: {
               ...RANGESLIDER_STYLE,
               visible: !isSmall,
-              range: getRange(true),
+              range: isSmall
+                ? undefined
+                : extendSliderRangeForHistoricalSeasons(
+                    getRange(true),
+                    projectionsData,
+                  ),
             },
           },
           yaxis: {
