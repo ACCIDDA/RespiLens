@@ -30,6 +30,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconMail,
+  IconMapPin,
 } from "@tabler/icons-react";
 import Seo from "../Seo";
 import NotFoundPage from "../NotFoundPage";
@@ -121,6 +122,11 @@ const SOURCES = {
   },
   covid: { about: "covid_forecasts", meta: "covid19forecasthub/metadata.json" },
   rsv: { about: "rsv_forecasts", meta: "rsvforecasthub/metadata.json" },
+};
+
+// The charts' titles in the contents row
+const CHART_SHORT_TITLES = {
+  "Emergency department visits": "ED visits",
 };
 
 const RATE_CHANGE_LABELS = {
@@ -654,8 +660,16 @@ const SourceCaption = ({ sources, updated }) => (
 
 // One target or comparison in a disease tab, collapsible (see DiseasePanel),
 // with where its data comes from at the bottom
+const sectionId = (title) =>
+  `summary-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
 const Section = ({ title, subtitle, sources, updated, children }) => (
-  <Accordion.Item value={title}>
+  <Accordion.Item
+    value={title}
+    id={sectionId(title)}
+    // Clear of the mobile header when jumped to
+    style={{ scrollMarginTop: 72 }}
+  >
     <Accordion.Control>
       <Title order={3}>{title}</Title>
     </Accordion.Control>
@@ -776,107 +790,155 @@ const DiseasePanel = ({
   };
   const sentences = section.brief.filter(Boolean);
   const subs = section.subLocations;
-  const compareTitle = compare?.stateName
-    ? `Compare ${compare.stateName} with other states`
-    : null;
-  const briefTitle = "Compared with last season";
-  const subsTitle = "Counties and health districts";
+  const compareTitle = "National comparison";
+  const briefTitle = "Comparison with last season";
+  const subsTitle = `Local forecasts in ${subs?.length} health district${subs?.length === 1 ? "" : "s"}`;
   // Every section starts open: other states first, then the charts, then
   // last season
   // Only with a row for the state: Puerto Rico has no ED visits
   const hasCompare = ["ed", "hosp"].some(
     (m) => compare?.day?.[m]?.[compare.stateCode],
   );
-  const titles = [
-    hasCompare && compareTitle,
-    ...section.charts.map((chart) => chart.title),
-    subs?.length > 0 && subsTitle,
-    sentences.length > 0 && briefTitle,
+  // The contents, in page order, with short labels; the districts stand
+  // out, being easy to miss at the bottom
+  const contents = [
+    hasCompare && { title: compareTitle, label: compareTitle },
+    ...section.charts.map((chart) => ({
+      title: chart.title,
+      label: CHART_SHORT_TITLES[chart.title] ?? chart.title,
+    })),
+    subs?.length > 0 && {
+      title: subsTitle,
+      label: subsTitle,
+      highlight: true,
+    },
+    sentences.length > 0 && { title: briefTitle, label: briefTitle },
   ].filter(Boolean);
+  const [open, setOpen] = useState(() => contents.map((c) => c.title));
+  // Open the section if it was collapsed, then scroll to it
+  const jumpTo = (title) => {
+    setOpen((current) =>
+      current.includes(title) ? current : [...current, title],
+    );
+    requestAnimationFrame(() =>
+      document
+        .getElementById(sectionId(title))
+        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
   return (
-    <Accordion
-      multiple
-      defaultValue={titles}
-      variant="separated"
-      chevronPosition="left"
-    >
-      {hasCompare && (
-        <Section
-          title={compareTitle}
-          subtitle="The latest reported week, and the hub ensemble's forecast for each of the 2 to 4 weeks after it. Hospital admissions are per 100,000 people."
-          sources={[section.source]}
-          updated={updated}
-        >
-          <StateComparison {...compare} geo={compare.geo.states} />
-        </Section>
+    <>
+      {contents.length > 1 && (
+        <Group gap="xs" mb="sm" aria-label="Sections on this tab">
+          <Text size="sm" c="dimmed">
+            Jump to
+          </Text>
+          {contents.map((c) => (
+            <Button
+              key={c.title}
+              size="compact-sm"
+              variant={c.highlight ? "filled" : "light"}
+              color={c.highlight ? undefined : "gray"}
+              leftSection={c.highlight && <IconMapPin size={14} />}
+              onClick={() => jumpTo(c.title)}
+            >
+              {c.label}
+            </Button>
+          ))}
+        </Group>
       )}
-      {section.charts.map((chart) => (
-        <Section
-          key={chart.title}
-          title={chart.title}
-          subtitle={chart.subtitle}
-          sources={chart.sources}
-          updated={updated}
-        >
-          {chart.tiles.length > 0 && (
-            <SimpleGrid cols={{ base: 1, xs: chart.tiles.length }} spacing="sm">
-              {chart.tiles.map((tile) => (
-                <StatTile key={tile.label} {...tile} />
+      <Accordion
+        multiple
+        value={open}
+        onChange={setOpen}
+        variant="separated"
+        chevronPosition="left"
+      >
+        {hasCompare && (
+          <Section
+            title={compareTitle}
+            subtitle={`${compare.stateName} among all states, and the United States as a whole (dashed): the latest reported week, and the hub ensemble's forecast for each of the 2 to 4 weeks after it. Hospital admissions are per 100,000 people.`}
+            sources={[section.source]}
+            updated={updated}
+          >
+            <StateComparison {...compare} geo={compare.geo.states} />
+          </Section>
+        )}
+        {section.charts.map((chart) => (
+          <Section
+            key={chart.title}
+            title={chart.title}
+            subtitle={chart.subtitle}
+            sources={chart.sources}
+            updated={updated}
+          >
+            {chart.tiles.length > 0 && (
+              <SimpleGrid
+                cols={{ base: 1, xs: chart.tiles.length }}
+                spacing="sm"
+              >
+                {chart.tiles.map((tile) => (
+                  <StatTile key={tile.label} {...tile} />
+                ))}
+              </SimpleGrid>
+            )}
+            {switches([chart.data])}
+            <SummaryPlot
+              {...chartProps}
+              locationData={chart.data}
+              selectedTarget={chart.target}
+              selectedModels={chart.models}
+              extraTraces={chart.extraTraces}
+              bounds={chart.bounds}
+            />
+          </Section>
+        ))}
+        {subs?.length > 0 && (
+          <Section
+            title={subsTitle}
+            subtitle={section.subsSubtitle}
+            sources={["metrocast"]}
+            updated={updated}
+          >
+            {compare?.day && (
+              <DistrictComparison {...compare} geo={compare.geo.counties} />
+            )}
+            {switches(subs.map((l) => l.data))}
+            {/* At most 3 per row, taller than the MetroCast page's tiles */}
+            <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="md">
+              {subs.map((l) => (
+                <Box key={l.key} style={{ minWidth: 0, position: "relative" }}>
+                  <SummaryPlot
+                    {...chartProps}
+                    isSmall
+                    tileHeight={220}
+                    title={l.title}
+                    locationData={l.data}
+                    selectedTarget={l.target}
+                    selectedModels={l.models}
+                  />
+                </Box>
               ))}
             </SimpleGrid>
-          )}
-          {switches([chart.data])}
-          <SummaryPlot
-            {...chartProps}
-            locationData={chart.data}
-            selectedTarget={chart.target}
-            selectedModels={chart.models}
-            extraTraces={chart.extraTraces}
-            bounds={chart.bounds}
-          />
-        </Section>
-      ))}
-      {subs?.length > 0 && (
-        <Section
-          title={subsTitle}
-          subtitle={section.subsSubtitle}
-          sources={["metrocast"]}
-          updated={updated}
-        >
-          {compare?.day && (
-            <DistrictComparison {...compare} geo={compare.geo.counties} />
-          )}
-          {switches(subs.map((l) => l.data))}
-          {/* At most 3 per row, taller than the MetroCast page's tiles */}
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="md">
-            {subs.map((l) => (
-              <Box key={l.key} style={{ minWidth: 0, position: "relative" }}>
-                <SummaryPlot
-                  {...chartProps}
-                  isSmall
-                  tileHeight={220}
-                  title={l.title}
-                  locationData={l.data}
-                  selectedTarget={l.target}
-                  selectedModels={l.models}
-                />
-              </Box>
-            ))}
-          </SimpleGrid>
-        </Section>
-      )}
-      {sentences.length > 0 && (
-        <Section title={briefTitle} sources={section.sources} updated={updated}>
-          <Stack gap={6}>
-            {sentences.map((s) => (
-              <Text key={s} size="sm">
-                {s}
-              </Text>
-            ))}
-          </Stack>
-        </Section>
-      )}
-    </Accordion>
+          </Section>
+        )}
+        {sentences.length > 0 && (
+          <Section
+            title={briefTitle}
+            sources={section.sources}
+            updated={updated}
+          >
+            <Stack gap={6}>
+              {sentences.map((s) => (
+                <Text key={s} size="sm">
+                  {s}
+                </Text>
+              ))}
+            </Stack>
+          </Section>
+        )}
+      </Accordion>
+    </>
   );
 };
 

@@ -38,6 +38,10 @@ const PALETTE = [
 ];
 const FOCUS_COLOR = "#e03131";
 const SELECTED_COLOR = "#f08c00";
+// The reference (the United States among states, the state among its
+// districts): its own color, joined by a dashed line
+const REFERENCE_COLOR = "#7048e8";
+const REFERENCE = "__reference";
 
 const shortDate = (date) =>
   new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
@@ -116,6 +120,21 @@ const SummaryComparison = ({
     return value == null ? NSSP_MAP_COLORS.unavailable : PALETTE[binOf(value)];
   };
 
+  // The reference's sentence: reported or forecast, and where it heads
+  const describeReference = () => {
+    const row = reference.row;
+    const value = row[index];
+    const week = `the week ending ${weekLabel(weeks)}`;
+    if (value == null)
+      return `${reference.name}: no ${weeks ? "forecast" : "reported value"} for ${week}.`;
+    if (weeks)
+      return `${reference.name}: forecast ${format(value)} for ${week} (${ahead(weeks)}).`;
+    let text = `${reference.name}: reported ${format(value)} for ${week}.`;
+    if (row[4] != null)
+      text += ` Forecast ${format(row[4])} for the week ending ${weekLabel(4)} (${ahead(4)}, ${row[4] >= row[0] ? "+" : ""}${Math.round((row[4] / (row[0] || 1) - 1) * 100)}%).`;
+    return text;
+  };
+
   const describe = (key) => {
     const value = rows[key]?.[index];
     const week = `the week ending ${weekLabel(weeks)}`;
@@ -134,21 +153,35 @@ const SummaryComparison = ({
 
   // Reported → forecast 4 weeks later, every peer, lowest at the bottom
   const chart = useMemo(() => {
-    const order = Object.keys(rows)
-      .filter((key) => rows[key][0] != null)
-      .sort((a, b) => rows[a][0] - rows[b][0]);
+    // The reference is ranked among the peers in the full ranking
+    const all = reference ? { ...rows, [REFERENCE]: reference.row } : rows;
+    const order = Object.keys(all)
+      .filter((key) => all[key][0] != null)
+      .sort((a, b) => all[a][0] - all[b][0]);
     const label = (key) =>
-      key === focus ? `<b>${names[key]}</b>` : names[key];
+      key === REFERENCE
+        ? `<b><i>${reference.name}</i></b>`
+        : key === focus
+          ? `<b>${names[key]}</b>`
+          : names[key];
+    const ref = reference?.row;
     const color = (key, base) =>
-      key === focus ? FOCUS_COLOR : key === selected ? SELECTED_COLOR : base;
+      key === REFERENCE
+        ? REFERENCE_COLOR
+        : key === focus
+          ? FOCUS_COLOR
+          : key === selected
+            ? SELECTED_COLOR
+            : base;
     const ink = getChartInk(colorScheme);
     const y = order.map(label);
     // Strip: one dot per peer on two rows (reported, forecast), names on
     // hover. A fixed small jitter keeps neighbours apart; the highlighted
     // ones sit on the row's line, drawn last so they stay on top.
     const highlighted = [selected, focus].filter((k) => k && rows[k]);
+    // The reference has its own dashed trace below
     const stripOrder = [
-      ...order.filter((k) => !highlighted.includes(k)),
+      ...order.filter((k) => k !== REFERENCE && !highlighted.includes(k)),
       ...highlighted,
     ];
     const jitter = (key) => {
@@ -196,6 +229,28 @@ const SummaryComparison = ({
         "diamond",
         PALETTE[4],
       ),
+      // The reference, reported to forecast, dashed
+      ...(ref
+        ? [
+            {
+              x: [ref[0], ref[4]],
+              y: [1, 0],
+              mode: "lines+markers",
+              line: { color: REFERENCE_COLOR, width: 2, dash: "dash" },
+              marker: {
+                symbol: ["circle", "diamond"],
+                size: 12,
+                color: REFERENCE_COLOR,
+                line: { color: "#fff", width: 1 },
+              },
+              text: [
+                `Reported, week ending ${weekLabel(0)}`,
+                `Forecast, week ending ${weekLabel(4)} (${ahead(4)})`,
+              ],
+              hovertemplate: `<b>${reference.name}</b><br>%{text}: %{x:.2f}${suffix}<extra></extra>`,
+            },
+          ]
+        : []),
     ];
     return {
       strip,
@@ -204,15 +259,31 @@ const SummaryComparison = ({
       labels: y,
       data: [
         {
-          x: order.flatMap((k) => [rows[k][0], rows[k][4], null]),
-          y: order.flatMap((k) => [label(k), label(k), null]),
+          x: order
+            .filter((k) => k !== REFERENCE)
+            .flatMap((k) => [all[k][0], all[k][4], null]),
+          y: order
+            .filter((k) => k !== REFERENCE)
+            .flatMap((k) => [label(k), label(k), null]),
           mode: "lines",
           line: { color: ink.grid, width: 2 },
           hoverinfo: "skip",
           showlegend: false,
         },
+        ...(ref && order.includes(REFERENCE)
+          ? [
+              {
+                x: [ref[0], ref[4]],
+                y: [label(REFERENCE), label(REFERENCE)],
+                mode: "lines",
+                line: { color: REFERENCE_COLOR, width: 2, dash: "dash" },
+                hoverinfo: "skip",
+                showlegend: false,
+              },
+            ]
+          : []),
         {
-          x: order.map((k) => rows[k][0]),
+          x: order.map((k) => all[k][0]),
           y,
           customdata: order,
           mode: "markers",
@@ -221,7 +292,7 @@ const SummaryComparison = ({
           hovertemplate: `%{y}<br>Reported, week ending ${weekLabel(0)}: %{x:.2f}${suffix}<extra></extra>`,
         },
         {
-          x: order.map((k) => rows[k][4]),
+          x: order.map((k) => all[k][4]),
           y,
           customdata: order,
           mode: "markers",
@@ -235,7 +306,7 @@ const SummaryComparison = ({
         },
       ],
     };
-  }, [rows, names, focus, selected, colorScheme, suffix]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, names, focus, selected, colorScheme, suffix, reference]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const base = getBaseChartLayout(colorScheme, { compact: true });
   // Every peer ranked, reported → forecast: beside the map for districts,
@@ -279,7 +350,7 @@ const SummaryComparison = ({
       config={{ ...PLOT_CONFIG }}
       onClick={(event) => {
         const key = event.points?.[0]?.customdata;
-        if (key) setSelected(key);
+        if (key && key !== REFERENCE) setSelected(key);
       }}
     />
   );
@@ -362,11 +433,11 @@ const SummaryComparison = ({
             </Text>
           )}
           {reference && (
-            <Text size="xs" c="dimmed">
-              {reference.name}:{" "}
-              {reference.row[index] == null
-                ? `no ${weeks ? "forecast" : "reported value"}`
-                : `${weeks ? "forecast" : "reported"} ${format(reference.row[index])}`}
+            <Text size="sm">
+              <Text span c={REFERENCE_COLOR} fw={700}>
+                - -
+              </Text>{" "}
+              {describeReference()}
             </Text>
           )}
           <Text size="xs" c="dimmed">
