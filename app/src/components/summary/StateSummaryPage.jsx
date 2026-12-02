@@ -182,6 +182,22 @@ const metrocastSeasonPeaks = (peaks, date, target, as = target) => {
   };
 };
 
+// Both MetroCast ensembles' sample trajectories of `target` on a date, under
+// their display names, in the shape of `sample_trajectories` for a chart of
+// target `as`
+const metrocastSamples = (samples, date, target, as = target) => {
+  const byModel = samples?.[date]?.[target];
+  const found = Object.fromEntries(
+    Object.entries(METROCAST_ENSEMBLES)
+      .map(([label, names]) => [
+        label,
+        byModel?.[names.find((m) => byModel?.[m])],
+      ])
+      .filter(([, group]) => group),
+  );
+  return Object.keys(found).length ? { [date]: { [as]: found } } : null;
+};
+
 // One series from two sources, the second's values winning on shared weeks
 // (MetroCast's copy of NHSN admissions is the more recent one)
 const mergeGroundTruth = (base, key, extra, extraKey) => {
@@ -286,6 +302,7 @@ const buildChart = ({
   tiles,
   extraTiles = [],
   peaks = null,
+  samples = null,
   extraTraces = [],
   ...rest
 }) => {
@@ -307,6 +324,7 @@ const buildChart = ({
       ground_truth: groundTruth,
       forecasts: { [date]: { [target]: present } },
       ...(peaks && { peaks }),
+      ...(samples && { sample_trajectories: samples }),
     },
     models: Object.keys(present),
     facts: describeSeries(groundTruth, target, date, unit.floor),
@@ -382,6 +400,10 @@ const fluSection = (data, date, stateCode, intervals) => {
       [FLUSIGHT]: scaleForecast(fs[FLU_ED_FLUSIGHT]?.[FLUSIGHT], 100),
     },
     peaks: edPeaks || null,
+    samples:
+      mcOn === "ed"
+        ? metrocastSamples(data.metrocast?.sample_trajectories, date, FLU_ED)
+        : null,
     sources: ["flusight", ...(mcOn === "ed" ? ["metrocast"] : [])],
     tiles: [[FLUSIGHT, "FluSight ensemble"], ...(mcOn === "ed" ? mcTiles : [])],
   });
@@ -413,6 +435,15 @@ const fluSection = (data, date, stateCode, intervals) => {
       [FLUSIGHT]: fs[FLU_HOSP]?.[FLUSIGHT],
     },
     peaks: hospPeaks || null,
+    samples:
+      mcOn === "hosp"
+        ? metrocastSamples(
+            data.metrocast?.sample_trajectories,
+            date,
+            FLU_HOSP_MC,
+            FLU_HOSP,
+          )
+        : null,
     sources: ["flusight", ...(mcOn === "hosp" ? ["metrocast"] : [])],
     tiles: [
       [FLUSIGHT, "FluSight ensemble"],
@@ -462,6 +493,11 @@ const fluSection = (data, date, stateCode, intervals) => {
           ground_truth: l.data.ground_truth,
           forecasts: { [date]: { [target]: ens } },
           peaks: metrocastSeasonPeaks(l.data.peaks, date, target),
+          sample_trajectories: metrocastSamples(
+            l.data.sample_trajectories,
+            date,
+            target,
+          ),
         },
       };
     })
@@ -658,6 +694,11 @@ const SummaryPlot = ({ bounds, ...props }) => {
   return (
     <MetroPlotCard
       {...props}
+      // Only where MetroCast drew some: the others would say they have none
+      showSampleTrajectories={
+        props.showSampleTrajectories &&
+        Boolean(props.locationData.sample_trajectories)
+      }
       getDefaultRange={getDefaultRange}
       xAxisRange={range}
       setXAxisRange={setRange}
@@ -665,21 +706,44 @@ const SummaryPlot = ({ bounds, ...props }) => {
   );
 };
 
-// Beside a chart with MetroCast's full-season peak: its weekly quantiles too,
-// or the peak alone. One setting for the whole page.
-const SeasonQuantilesSwitch = ({ checked, onChange }) => (
-  <Group justify="flex-end">
-    <Tooltip
-      label="MetroCast's full-season ensemble: its weekly quantiles beside its peak forecast, or the peak alone"
-      openDelay={300}
-    >
-      <Switch
-        size="xs"
-        label="Full-season quantiles"
-        checked={checked}
-        onChange={(e) => onChange(e.currentTarget.checked)}
-      />
-    </Tooltip>
+// Beside a chart with MetroCast's forecasts: the full-season ensemble's
+// weekly quantiles beside its peak (or the peak alone), and the ensembles'
+// sample trajectories. Each one setting for the whole page.
+const MetroCastSwitches = ({
+  quantiles,
+  setQuantiles,
+  samples,
+  setSamples,
+  hasPeaks,
+  hasSamples,
+}) => (
+  <Group justify="flex-end" gap="lg">
+    {hasSamples && (
+      <Tooltip
+        label="Some of the possible weekly paths the MetroCast ensembles simulated, one thin line each"
+        openDelay={300}
+      >
+        <Switch
+          size="xs"
+          label="Sample trajectories"
+          checked={samples}
+          onChange={(e) => setSamples(e.currentTarget.checked)}
+        />
+      </Tooltip>
+    )}
+    {hasPeaks && (
+      <Tooltip
+        label="MetroCast's full-season ensemble: its weekly quantiles beside its peak forecast, or the peak alone"
+        openDelay={300}
+      >
+        <Switch
+          size="xs"
+          label="Full-season quantiles"
+          checked={quantiles}
+          onChange={(e) => setQuantiles(e.currentTarget.checked)}
+        />
+      </Tooltip>
+    )}
   </Group>
 );
 
@@ -690,14 +754,26 @@ const DiseasePanel = ({
   chartProps,
   compare,
   setShowSeasonQuantiles,
+  setShowSamples,
   updated,
 }) => {
-  const seasonSwitch = (
-    <SeasonQuantilesSwitch
-      checked={chartProps.showLongTermQuantiles}
-      onChange={setShowSeasonQuantiles}
-    />
-  );
+  // The switches, for the charts that have something for them
+  const switches = (datasets) => {
+    const hasPeaks = datasets.some((d) => d.peaks);
+    const hasSamples = datasets.some((d) => d.sample_trajectories);
+    return (
+      (hasPeaks || hasSamples) && (
+        <MetroCastSwitches
+          quantiles={chartProps.showLongTermQuantiles}
+          setQuantiles={setShowSeasonQuantiles}
+          samples={chartProps.showSampleTrajectories}
+          setSamples={setShowSamples}
+          hasPeaks={hasPeaks}
+          hasSamples={hasSamples}
+        />
+      )
+    );
+  };
   const sentences = section.brief.filter(Boolean);
   const subs = section.subLocations;
   const compareTitle = compare?.stateName
@@ -749,7 +825,7 @@ const DiseasePanel = ({
               ))}
             </SimpleGrid>
           )}
-          {chart.data.peaks && seasonSwitch}
+          {switches([chart.data])}
           <SummaryPlot
             {...chartProps}
             locationData={chart.data}
@@ -770,7 +846,7 @@ const DiseasePanel = ({
           {compare?.day && (
             <DistrictComparison {...compare} geo={compare.geo.counties} />
           )}
-          {subs.some((l) => l.data.peaks) && seasonSwitch}
+          {switches(subs.map((l) => l.data))}
           {/* At most 3 per row, taller than the MetroCast page's tiles */}
           <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="md">
             {subs.map((l) => (
@@ -887,6 +963,8 @@ const StateSummaryPage = () => {
   // MetroCast's full-season ensemble: its weekly quantiles beside its peak
   // forecast, unless hidden to see the peak alone
   const [showSeasonQuantiles, setShowSeasonQuantiles] = useState(true);
+  // Their sample trajectories, on request
+  const [showSamples, setShowSamples] = useState(false);
   const stateCode = location?.toUpperCase();
   const config = SUMMARY_STATES[stateCode];
 
@@ -1024,6 +1102,7 @@ const StateSummaryPage = () => {
     // The 4-week and full-season forecasts are drawn together
     span: "season",
     showLongTermQuantiles: showSeasonQuantiles,
+    showSampleTrajectories: showSamples,
     groundTruthLabel: "Reported",
     modelColorFn: colorOf,
   };
@@ -1166,6 +1245,7 @@ const StateSummaryPage = () => {
                     section={section}
                     chartProps={chartProps}
                     setShowSeasonQuantiles={setShowSeasonQuantiles}
+                    setShowSamples={setShowSamples}
                     updated={data.updated}
                     compare={
                       data.snapshot && {
