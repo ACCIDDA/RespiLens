@@ -26,6 +26,7 @@ import AboutPage from "./components/AboutPage";
 import NotFoundPage from "./components/NotFoundPage";
 import MyPrivateHub from "./components/my-private-hub/MyPrivateHub";
 import StateSummaryPage from "./components/summary/StateSummaryPage";
+import StateSummaryIndex from "./components/summary/StateSummaryIndex";
 import { Center, Text } from "@mantine/core";
 import { ENABLED_TOURNAMENTS } from "./config";
 import {
@@ -120,7 +121,8 @@ const AppLayout = () => {
           element={<ReportingDelayPage />}
         />
         <Route path="/toolbox/my-private-hub" element={<MyPrivateHub />} />
-        {/* State summary (proof of concept: Utah only): /summary/UT/2026-10-24 */}
+        {/* State summaries: a map to pick one, then /summary/UT/2026-10-24 */}
+        <Route path="/summary" element={<StateSummaryIndex />} />
         <Route path="/summary/:location" element={<StateSummaryPage />} />
         <Route path="/summary/:location/:date" element={<StateSummaryPage />} />
         {/* Front page for a state: /AR (static routes rank first) */}

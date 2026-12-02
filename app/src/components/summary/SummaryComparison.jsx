@@ -437,7 +437,10 @@ const METRICS = {
 
 // The state among all states, by ED visits or admissions per 100,000
 export const StateComparison = ({ day, snapshot, geo, stateCode, date }) => {
-  const [metric, setMetric] = useState("ed");
+  // Only the measures the state has (Puerto Rico: admissions only)
+  const available = Object.keys(METRICS).filter((m) => day?.[m]?.[stateCode]);
+  const [chosen, setMetric] = useState("ed");
+  const metric = available.includes(chosen) ? chosen : (available[0] ?? chosen);
   const { US, ...rows } = day?.[metric] || {};
   const names = useMemo(
     () =>
@@ -456,6 +459,7 @@ export const StateComparison = ({ day, snapshot, geo, stateCode, date }) => {
         data={Object.entries(METRICS).map(([value, m]) => ({
           value,
           label: m.label,
+          disabled: !available.includes(value),
         }))}
         aria-label="Measure compared"
       />
@@ -483,16 +487,19 @@ export const StateComparison = ({ day, snapshot, geo, stateCode, date }) => {
   );
 };
 
-// The state's MetroCast districts against each other (flu ED visits); the
-// map colors each county by its district
+// The state's MetroCast districts against each other, by flu ED visits or
+// (California) admissions per 100,000; the map colors each county by its
+// district
 export const DistrictComparison = ({ day, snapshot, geo, stateCode, date }) => {
-  const { rows, names, countyDistrict } = useMemo(() => {
+  const { rows, names, countyDistrict, metric } = useMemo(() => {
     const subs = Object.entries(snapshot.subLocations).filter(
       ([, s]) => s.state === stateCode,
     );
+    const kind = subs.some(([k]) => day?.hospSub?.[k]) ? "hospSub" : "edSub";
     return {
+      metric: kind === "hospSub" ? "hosp" : "ed",
       rows: Object.fromEntries(
-        subs.filter(([k]) => day?.edSub?.[k]).map(([k]) => [k, day.edSub[k]]),
+        subs.filter(([k]) => day?.[kind]?.[k]).map(([k]) => [k, day[kind][k]]),
       ),
       names: Object.fromEntries(subs.map(([k, s]) => [k, s.name])),
       countyDistrict: Object.fromEntries(
@@ -503,7 +510,7 @@ export const DistrictComparison = ({ day, snapshot, geo, stateCode, date }) => {
     };
   }, [snapshot, day, stateCode]);
   if (!Object.keys(rows).length) return null;
-  const state = day?.ed?.[stateCode];
+  const state = day?.[metric]?.[stateCode];
   return (
     <SummaryComparison
       rows={rows}
@@ -517,8 +524,8 @@ export const DistrictComparison = ({ day, snapshot, geo, stateCode, date }) => {
         countyDistrict[normalizeCountyBasename(f.properties.BASENAME)]
       }
       projection="state"
-      format={METRICS.ed.format}
-      suffix="%"
+      format={METRICS[metric].format}
+      suffix={metric === "ed" ? "%" : ""}
       peers="districts"
     />
   );
