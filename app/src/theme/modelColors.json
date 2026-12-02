@@ -107,6 +107,7 @@
   "MTsim-FluCast": { "color": "#767600", "marker": "square", "dashed": true },
   "Metaculus-cp": { "color": "#ad1f77" },
   "MetroCast-ensemble": { "color": "#3f51b5", "marker": "square" },
+  "Miutrix-Draft_01": { "color": "#bcbd22", "marker": "square", "dashed": true },
   "NAU-ABERT": { "color": "#5b2a86", "dashed": true },
   "NAU-Copycat": { "color": "#8c564b" },
   "NAU-FourCAT": { "color": "#f26d5b" },
