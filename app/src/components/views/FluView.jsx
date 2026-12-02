@@ -1,4 +1,4 @@
-import { useMemo, useCallback } from "react";
+import { useMemo, useCallback, useState } from "react";
 import ForecastPlotView from "../ForecastPlotView";
 import FluPeak from "../FluPeak";
 import { getModelColor } from "../../config/datasets";
@@ -9,6 +9,7 @@ import {
   getChartInk,
 } from "../../constants/chart";
 import { useView } from "../../hooks/useView";
+import FluHistogramDates from "./FluHistogramDates";
 
 const FluView = ({
   data,
@@ -37,60 +38,97 @@ const FluView = ({
     viewType === "fludetailed" ||
     (viewType === "flu_forecasts" && showHistogram);
   const forecasts = data?.forecasts;
+  const [histogramSelection, setHistogramSelection] = useState(null);
 
   const histogramReferenceDate = useMemo(() => {
     if (selectedDates.length === 0) return null;
     return selectedDates.slice().sort().pop();
   }, [selectedDates]);
 
-  const { traces: rateChangeData, targetEndDate } = useMemo(() => {
-    const forecastsForDate =
-      forecasts?.[histogramReferenceDate]?.["wk flu hosp rate change"];
-    const traces = [];
-    let targetEndDate;
-    if (forecastsForDate) {
+  const { predictionsByDate, targetEndDates, defaultTargetEndDate } =
+    useMemo(() => {
+      const predictionsByDate = new Map();
+      const forecastsForDate = histogramVisible
+        ? forecasts?.[histogramReferenceDate]?.["wk flu hosp rate change"]
+        : undefined;
+      let horizonZeroDate;
       for (const model of selectedModels) {
-        const prediction = forecastsForDate[model]?.predictions?.["0"];
-        if (!prediction) continue;
-        targetEndDate ??= prediction.date;
-        const modelColor = getModelColor(model, {
-          shownModels: selectedModels,
-          colorSeed,
-        });
-        const orderedData = RATE_CHANGE_CATEGORIES.map((cat) => ({
-          category: cat.replace("_", "<br>"),
-          value:
-            (prediction.probabilities[prediction.categories.indexOf(cat)] ||
-              0) * 100,
-        }));
-        traces.push({
-          name: `${model} (${histogramReferenceDate})`,
-          y: orderedData.map((d) => d.category),
-          x: orderedData.map((d) => d.value),
-          type: "bar",
-          orientation: "h",
-          marker: { color: modelColor },
-          showlegend: true,
-          legendgroup: "histogram",
-          xaxis: "x2",
-          yaxis: "y2",
-          hovertemplate:
-            "<b>%{fullData.name}</b><br>%{y}: %{x:.1f}%<extra></extra>",
-        });
+        const predictions = forecastsForDate?.[model]?.predictions;
+        if (!predictions) continue;
+
+        horizonZeroDate ??= predictions["0"]?.date;
+        for (const prediction of Object.values(predictions)) {
+          if (!prediction?.date) continue;
+          if (!predictionsByDate.has(prediction.date)) {
+            predictionsByDate.set(prediction.date, new Map());
+          }
+          predictionsByDate.get(prediction.date).set(model, prediction);
+        }
       }
-    }
-    return { traces, targetEndDate };
-  }, [forecasts, histogramReferenceDate, selectedModels, colorSeed]);
+
+      const targetEndDates = [...predictionsByDate.keys()].sort();
+      return {
+        predictionsByDate,
+        targetEndDates,
+        defaultTargetEndDate: horizonZeroDate ?? targetEndDates[0],
+      };
+    }, [forecasts, histogramReferenceDate, histogramVisible, selectedModels]);
+
+  const hasAvailableSelection =
+    histogramSelection?.referenceDate === histogramReferenceDate &&
+    predictionsByDate.has(histogramSelection.targetEndDate);
+  if (histogramSelection && histogramVisible && !hasAvailableSelection) {
+    setHistogramSelection(null);
+  }
+
+  const targetEndDate = hasAvailableSelection
+    ? histogramSelection.targetEndDate
+    : defaultTargetEndDate;
+  const targetEndDateIndex = targetEndDates.indexOf(targetEndDate);
+  const selectTargetEndDate = (date) => {
+    setHistogramSelection({
+      referenceDate: histogramReferenceDate,
+      targetEndDate: date,
+    });
+  };
 
   const extraTraces = useMemo(() => {
-    if (!histogramVisible) return [];
-    return rateChangeData.map((trace) => ({
-      ...trace,
-      orientation: "h",
-      xaxis: "x2",
-      yaxis: "y2",
-    }));
-  }, [rateChangeData, histogramVisible]);
+    const predictions = predictionsByDate.get(targetEndDate);
+    if (!predictions) return [];
+
+    return Array.from(predictions, ([model, prediction]) => {
+      const modelColor = getModelColor(model, {
+        shownModels: selectedModels,
+        colorSeed,
+      });
+      const orderedData = RATE_CHANGE_CATEGORIES.map((cat) => ({
+        category: cat.replace("_", "<br>"),
+        value:
+          (prediction.probabilities[prediction.categories.indexOf(cat)] || 0) *
+          100,
+      }));
+      return {
+        name: `${model} (${histogramReferenceDate})`,
+        y: orderedData.map((d) => d.category),
+        x: orderedData.map((d) => d.value),
+        type: "bar",
+        orientation: "h",
+        marker: { color: modelColor },
+        showlegend: true,
+        legendgroup: "histogram",
+        xaxis: "x2",
+        yaxis: "y2",
+        hovertemplate:
+          "<b>%{fullData.name}</b><br>%{y}: %{x:.1f}%<extra></extra>",
+      };
+    });
+  }, [
+    predictionsByDate,
+    targetEndDate,
+    histogramReferenceDate,
+    selectedModels,
+    colorSeed,
+  ]);
 
   const activeModels = useMemo(() => {
     const activeModelSet = new Set();
@@ -241,6 +279,17 @@ const FluView = ({
       requireTarget={requireTarget}
       activeModels={activeModels}
       extraTraces={extraTraces}
+      plotOverlay={
+        histogramVisible && targetEndDates.length > 1 ? (
+          <FluHistogramDates
+            referenceDate={histogramReferenceDate}
+            targetEndDate={targetEndDate}
+            earlierDate={targetEndDates[targetEndDateIndex - 1]}
+            laterDate={targetEndDates[targetEndDateIndex + 1]}
+            selectTargetEndDate={selectTargetEndDate}
+          />
+        ) : null
+      }
       layoutOverrides={layoutOverrides}
       groundTruthValueFormat="%{y}"
     />

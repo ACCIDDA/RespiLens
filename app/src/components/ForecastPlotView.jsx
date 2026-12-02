@@ -55,6 +55,7 @@ const ForecastPlotView = ({
   requireTarget = true,
   activeModels: activeModelsOverride = null,
   extraTraces = null,
+  plotOverlay = null,
   layoutOverrides = null,
   groundTruthValueFormat = "%{y}",
 }) => {
@@ -414,6 +415,7 @@ const ForecastPlotView = ({
           config={PLOT_CONFIG}
           onRelayout={(figure) => handlePlotUpdate(figure)}
         />
+        {plotOverlay}
       </div>
       <Stack gap={2}>
         <ChartCaption forecastNote />
