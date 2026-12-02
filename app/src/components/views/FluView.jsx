@@ -38,33 +38,33 @@ const FluView = ({
     (viewType === "flu_forecasts" && showHistogram);
   const forecasts = data?.forecasts;
 
-  const lastSelectedDate = useMemo(() => {
+  const histogramReferenceDate = useMemo(() => {
     if (selectedDates.length === 0) return null;
     return selectedDates.slice().sort().pop();
   }, [selectedDates]);
 
-  const rateChangeData = useMemo(() => {
-    if (!forecasts || selectedDates.length === 0) return [];
-    const categoryOrder = RATE_CHANGE_CATEGORIES;
-    return selectedModels
-      .map((model) => {
-        const forecast =
-          forecasts[lastSelectedDate]?.["wk flu hosp rate change"]?.[model];
-        if (!forecast) return null;
-        const horizon0 = forecast.predictions["0"];
-        if (!horizon0) return null;
+  const { traces: rateChangeData, targetEndDate } = useMemo(() => {
+    const forecastsForDate =
+      forecasts?.[histogramReferenceDate]?.["wk flu hosp rate change"];
+    const traces = [];
+    let targetEndDate;
+    if (forecastsForDate) {
+      for (const model of selectedModels) {
+        const prediction = forecastsForDate[model]?.predictions?.["0"];
+        if (!prediction) continue;
+        targetEndDate ??= prediction.date;
         const modelColor = getModelColor(model, {
           shownModels: selectedModels,
           colorSeed,
         });
-        const orderedData = categoryOrder.map((cat) => ({
+        const orderedData = RATE_CHANGE_CATEGORIES.map((cat) => ({
           category: cat.replace("_", "<br>"),
           value:
-            (horizon0.probabilities[horizon0.categories.indexOf(cat)] || 0) *
-            100,
+            (prediction.probabilities[prediction.categories.indexOf(cat)] ||
+              0) * 100,
         }));
-        return {
-          name: `${model} (${lastSelectedDate})`,
+        traces.push({
+          name: `${model} (${histogramReferenceDate})`,
           y: orderedData.map((d) => d.category),
           x: orderedData.map((d) => d.value),
           type: "bar",
@@ -76,10 +76,11 @@ const FluView = ({
           yaxis: "y2",
           hovertemplate:
             "<b>%{fullData.name}</b><br>%{y}: %{x:.1f}%<extra></extra>",
-        };
-      })
-      .filter(Boolean);
-  }, [forecasts, selectedDates, selectedModels, lastSelectedDate, colorSeed]);
+        });
+      }
+    }
+    return { traces, targetEndDate };
+  }, [forecasts, histogramReferenceDate, selectedModels, colorSeed]);
 
   const extraTraces = useMemo(() => {
     if (!histogramVisible) return [];
@@ -171,7 +172,7 @@ const FluView = ({
         xaxis2: {
           ...getChartAxisStyle(colorScheme),
           title: {
-            text: `displaying date ${lastSelectedDate || "N/A"}`,
+            text: `reference date: ${histogramReferenceDate ?? "N/A"}<br>target end date: ${targetEndDate ?? "N/A"}`,
             font: { size: 12, color: getChartInk(colorScheme).soft },
             standoff: 10,
           },
@@ -199,7 +200,7 @@ const FluView = ({
         },
       };
     },
-    [histogramVisible, lastSelectedDate, colorScheme],
+    [histogramVisible, histogramReferenceDate, targetEndDate, colorScheme],
   );
 
   if (viewType === "flu_peak") {
