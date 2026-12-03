@@ -1,0 +1,172 @@
+name: Update Pending PR Forecasts
+
+# Between full builds, keeps the forecasts from hub PRs current: what passed
+# validation since, and what merged since (the site's data doesn't have those
+# yet). It checks a fingerprint of the hubs' PRs first and stops in seconds
+# when nothing changed; otherwise it takes the site the last full build
+# deployed, replaces only its pending/ folders, and deploys that.
+
+on:
+  schedule:
+    # Every 15 minutes while teams submit (Tue-Thu, UTC)
+    - cron: '*/15 * * * 2,3,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pending-forecasts
+  cancel-in-progress: false
+
+env:
+  HUB_REPOS: >-
+    cdcepi/FluSight-forecast-hub
+    CDCgov/rsv-forecast-hub
+    CDCgov/covid19-forecast-hub
+    reichlab/flu-metrocast
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.cache.outputs.cache-hit != 'true' }}
+      fingerprint: ${{ steps.fingerprint.outputs.value }}
+      base_id: ${{ steps.base.outputs.id }}
+      base_created: ${{ steps.base.outputs.created }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Find the last full build
+        id: base
+        run: |
+          read -r id created < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-deploy.yml \
+            --branch main --status success --limit 1 --json databaseId,createdAt \
+            --jq '.[0] | "\(.databaseId) \(.createdAt)"')
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "created=$created" >> "$GITHUB_OUTPUT"
+          echo "Last full build: run $id, started $created"
+
+      # Each PR's head commit and validation state, open or merged since that build
+      - name: Fingerprint the hubs' PRs
+        id: fingerprint
+        env:
+          SINCE: ${{ steps.base.outputs.created }}
+        run: |
+          jq_rows='.[] | "\(.number) \(.headRefOid) \([.statusCheckRollup[]? | select((.name // .context) == "validate-submission") | (.conclusion // .state)] | join(","))"'
+          for repo in $HUB_REPOS; do
+            echo "# $repo open"
+            gh pr list --repo "$repo" --state open --limit 200 \
+              --json number,headRefOid,statusCheckRollup --jq "$jq_rows"
+            echo "# $repo merged"
+            gh pr list --repo "$repo" --state merged --search "merged:>=$SINCE" --limit 200 \
+              --json number,headRefOid,statusCheckRollup --jq "$jq_rows"
+          done > prs.txt
+          echo "value=$(sha256sum prs.txt | cut -c1-32)" >> "$GITHUB_OUTPUT"
+          wc -l < prs.txt
+
+      - name: Compare with the last deploy
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: pending-fingerprint.txt
+          key: pending-${{ steps.fingerprint.outputs.value }}
+          lookup-only: true
+
+  build:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-pending-v1
+
+      - name: Install Python dependencies
+        run: pip install pandas numpy pyarrow tqdm requests hubdata jsonschema
+
+      # Hub config, target data and locations only: a PR's files are fetched on demand
+      - name: Clone the hubs (sparse)
+        run: |
+          for repo in $HUB_REPOS; do
+            dir="${repo#*/}"
+            git clone --quiet --depth 1 --filter=blob:none --sparse "https://github.com/$repo.git" "$dir" &
+          done
+          for job in $(jobs -p); do wait "$job"; done
+          for repo in $HUB_REPOS; do
+            git -C "${repo#*/}" sparse-checkout set hub-config target-data auxiliary-data
+          done
+
+      - name: Take the site of the last full build
+        run: |
+          gh run download "${{ needs.check.outputs.base_id }}" --repo "$GITHUB_REPOSITORY" \
+            --name github-pages --dir base
+          mkdir site
+          tar -xf base/artifact.tar -C site
+
+      - name: Rebuild the pending forecasts
+        run: |
+          python scripts/fetch_pending_prs.py \
+            --output-path "$GITHUB_WORKSPACE/site/processed_data" \
+            --merged-since "${{ needs.check.outputs.base_created }}" \
+            --flusight-hub-path "$GITHUB_WORKSPACE/FluSight-forecast-hub" \
+            --rsv-hub-path "$GITHUB_WORKSPACE/rsv-forecast-hub" \
+            --covid-hub-path "$GITHUB_WORKSPACE/covid19-forecast-hub" \
+            --flu-metrocast-hub-path "$GITHUB_WORKSPACE/flu-metrocast"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./site
+
+  deploy:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # A full build that finished meanwhile deployed newer data: leave it,
+      # and the next check starts from it
+      - name: Check the site is still the one this started from
+        id: current
+        run: |
+          latest=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-deploy.yml \
+            --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ "$latest" = "${{ needs.check.outputs.base_id }}" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "A newer full build ($latest) is live; not deploying."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.current.outputs.deploy == 'true'
+        uses: actions/deploy-pages@v4
+
+      - name: Remember what was deployed
+        if: steps.current.outputs.deploy == 'true'
+        run: echo "${{ needs.check.outputs.fingerprint }}" > pending-fingerprint.txt
+
+      - if: steps.current.outputs.deploy == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: pending-fingerprint.txt
+          key: pending-${{ needs.check.outputs.fingerprint }}

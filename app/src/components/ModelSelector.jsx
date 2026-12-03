@@ -20,7 +20,11 @@ import { PENDING_NOTE } from "../utils/pendingForecasts";
 // Marks a model whose forecast comes from an open hub PR, and links to it
 const PendingBadge = ({ pending }) => (
   <Tooltip
-    label={`${PENDING_NOTE} Open PR #${pending.pr} on GitHub.`}
+    label={
+      pending.merged
+        ? `PR #${pending.pr} was merged after the site's last full update; shown from the PR until that update has it.`
+        : `${PENDING_NOTE} Open PR #${pending.pr} on GitHub.`
+    }
     multiline
     w={260}
     openDelay={200}

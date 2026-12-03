@@ -68,15 +68,22 @@ def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, check=True, capture_output=True, **kwargs)
 
 
-def list_validated_prs(repo: str) -> list[dict]:
+def list_validated_prs(repo: str, merged_since: str | None = None) -> list[dict]:
     """Open PRs that only add or change model output (and model metadata), whose
-    validation passed. Each is {number, url, sha, files: [(path, model, round)]}."""
-    out = run([
-        "gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "200",
-        "--json", "number,url,headRefOid,files,statusCheckRollup",
-    ]).stdout
+    validation passed, and with `merged_since`, those merged since then too: the
+    site's merged data doesn't have them yet. Each is
+    {number, url, sha, merged, files: [(path, model, round)]}."""
+    fields = ["--limit", "200", "--json", "number,url,headRefOid,files,statusCheckRollup"]
+    listed = [(pr, False) for pr in json.loads(
+        run(["gh", "pr", "list", "--repo", repo, "--state", "open", *fields]).stdout
+    )]
+    if merged_since:
+        listed += [(pr, True) for pr in json.loads(run([
+            "gh", "pr", "list", "--repo", repo, "--state", "merged",
+            "--search", f"merged:>={merged_since}", *fields,
+        ]).stdout)]
     prs = []
-    for pr in json.loads(out):
+    for pr, merged in listed:
         checks = {
             (check.get("name") or check.get("context")): (check.get("conclusion") or check.get("state"))
             for check in pr.get("statusCheckRollup") or []
@@ -88,7 +95,10 @@ def list_validated_prs(repo: str) -> list[dict]:
             continue
         files = [(p, m.group(1), m.group(2)) for p in paths if (m := MODEL_OUTPUT_FILE.match(p))]
         if files:
-            prs.append({"number": pr["number"], "url": pr["url"], "sha": pr["headRefOid"], "files": files})
+            prs.append({
+                "number": pr["number"], "url": pr["url"], "sha": pr["headRefOid"],
+                "merged": merged, "files": files,
+            })
     return prs
 
 
@@ -110,18 +120,20 @@ def stage_pr_files(hub_path: Path, prs: list[dict], staging: Path) -> dict:
                     other.unlink()
                 destination.write_bytes(run(["git", "-C", str(hub_path), "show", f"{pr['sha']}:{path}"]).stdout)
                 pending[(model, round_id)] = {"pr": pr["number"], "url": pr["url"]}
+                if pr["merged"]:
+                    pending[(model, round_id)]["merged"] = True
         except subprocess.CalledProcessError as error:
             logger.warning("Skipping PR #%s: %s", pr["number"], error.stderr.decode(errors="replace").strip())
     return pending
 
 
-def build_pending(hub_key: str, hub_path: Path, output_path: Path) -> None:
+def build_pending(hub_key: str, hub_path: Path, output_path: Path, merged_since: str | None = None) -> None:
     hub = HUBS[hub_key]
     destination = output_path / hub["directory"] / "pending"
     shutil.rmtree(destination, ignore_errors=True)
 
-    prs = list_validated_prs(hub["repo"])
-    logger.info("%s: %d open PR(s) with validated model output", hub_key, len(prs))
+    prs = list_validated_prs(hub["repo"], merged_since)
+    logger.info("%s: %d PR(s) with validated model output", hub_key, len(prs))
     if not prs:
         return
 
@@ -169,7 +181,8 @@ def build_pending(hub_key: str, hub_path: Path, output_path: Path) -> None:
     summary = {
         "last_updated": pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ"),
         "pull_requests": [
-            {"pr": pr["number"], "url": pr["url"], "models": sorted({m for _, m, _ in pr["files"]})}
+            {"pr": pr["number"], "url": pr["url"], "merged": pr["merged"],
+             "models": sorted({m for _, m, _ in pr["files"]})}
             for pr in prs
         ],
     }
@@ -184,6 +197,9 @@ def main() -> None:
     parser.add_argument("--rsv-hub-path")
     parser.add_argument("--covid-hub-path")
     parser.add_argument("--flu-metrocast-hub-path")
+    parser.add_argument("--merged-since",
+                        help="Also PRs merged since this time (ISO 8601): when the merged data "
+                             "being served was cloned, so a PR merged after it doesn't vanish.")
     args = parser.parse_args()
 
     hub_paths = {
@@ -197,7 +213,7 @@ def main() -> None:
         if not hub_path:
             continue
         try:
-            build_pending(hub_key, Path(hub_path), Path(args.output_path))
+            build_pending(hub_key, Path(hub_path), Path(args.output_path), args.merged_since)
         except Exception:  # one hub's trouble must not cost the others
             failed = True
             logger.exception("%s: no pending forecasts this run", hub_key)

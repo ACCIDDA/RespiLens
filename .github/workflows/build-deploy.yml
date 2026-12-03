@@ -159,6 +159,8 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./app/dist
+          # The pending PR forecasts workflow redeploys this site between full builds
+          retention-days: 7
 
   # Start deployment in a separate job so the uploaded artifact has time to become visible.
   deploy:

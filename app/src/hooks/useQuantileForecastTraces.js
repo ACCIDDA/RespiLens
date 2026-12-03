@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { getVisiblePredictions } from "../utils/forecastPredictions";
 import { getModelStyle } from "../config/datasets";
+import { describePending } from "../utils/pendingForecasts";
 import { calculateRelativeWIS, calculateWIS } from "../utils/forecastleScoring";
 import { buildHistoricalGroundTruthTraces } from "../utils/forecastSeasons";
 
@@ -35,7 +36,7 @@ const buildDefaultModelHoverText = ({
 }) => {
   const rows = [`<b>${model}</b><br>Date: ${pointDate}<br>`];
   if (pending) {
-    rows.push(`<i>Open PR #${pending.pr}, not merged yet</i><br>`);
+    rows.push(`<i>${describePending(pending)}</i><br>`);
   }
 
   if (showMedian && formattedMedian !== null) {

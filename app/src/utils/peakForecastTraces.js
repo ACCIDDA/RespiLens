@@ -1,5 +1,6 @@
 import { getModelStyle } from "../config/datasets";
 import { hexToRgba } from "./modelColorUtils";
+import { describePending } from "./pendingForecasts";
 
 /**
  * Peak forecasts (FluSight's "peak inc flu hosp" and "peak week inc flu
@@ -234,9 +235,7 @@ export const buildPeakForecastTraces = ({
 
       hoverTexts.push(
         `${model}<br>` +
-          (pointPending
-            ? `<i>Open PR #${pointPending.pr}, not merged yet</i><br>`
-            : "") +
+          (pointPending ? `<i>${describePending(pointPending)}</i><br>` : "") +
           `<b>Peak timing:</b><br>` +
           `Median Week: <b>${bestDateStr}</b><br>` +
           timing50Row +

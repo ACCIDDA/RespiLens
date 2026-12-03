@@ -94,5 +94,12 @@ export const getLatestMergedDate = (dates, section) => {
   return dates[dates.length - 1];
 };
 
+// One line for a chart's hover. A PR merged after the site's last full
+// update stays shown until that update has it.
+export const describePending = (pending) =>
+  pending.merged
+    ? `PR #${pending.pr}, merged since the last full update`
+    : `Open PR #${pending.pr}, not merged yet`;
+
 export const PENDING_NOTE =
   "From an open pull request to the hub: it passed the hub's validation but isn't merged yet.";
