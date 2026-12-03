@@ -106,7 +106,7 @@
   "MOBS-GLEAM_NCB_FLUH": { "color": "#b35900", "marker": "square" },
   "MOBS-GLEAM_PONG": { "color": "#9467bd", "marker": "square", "dashed": true },
   "MOBS-GLEAM_RL_FLUH": { "color": "#17becf", "marker": "square" },
-  "MTsim-FluCast": { "color": "#767600", "marker": "square", "dashed": true },
+  "MTsim-FluCast": { "color": "#767600", "marker": "square" },
   "Metaculus-cp": { "color": "#ad1f77" },
   "MetroCast-ensemble": { "color": "#3f51b5", "marker": "square" },
   "Miutrix-Draft_01": { "color": "#bcbd22", "marker": "square", "dashed": true },
