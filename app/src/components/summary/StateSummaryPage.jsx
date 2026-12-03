@@ -1209,9 +1209,7 @@ const EnsembleStatus = ({ status, latest }) => {
           />
         }
       >
-        {done === status.length
-          ? `All ${status.length} ensembles in`
-          : `${done} of ${status.length} ensembles in`}
+        {`Ensembles generated: ${done} of ${status.length}`}
       </Badge>
     </Tooltip>
   );
