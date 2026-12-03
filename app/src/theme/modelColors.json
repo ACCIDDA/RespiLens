@@ -1,4 +1,6 @@
 {
+  "AAdeoye-GBQR": { "color": "#d62728", "marker": "diamond" },
+  "AAdeoye-GrowthModels": { "color": "#3f51b5", "marker": "square", "dashed": true },
   "ACCIDDA-Chromantis": { "color": "#3f51b5" },
   "ACCIDDA-InfluPaint": { "color": "#8e1b3a" },
   "ACCIDDA-insightcast": { "color": "#b35900" },
