@@ -113,10 +113,36 @@ export const MetroCastStartAnnouncement = () => (
   />
 );
 
+// Green banner for the state summaries; shown on the front page and on
+// every forecast and surveillance view by DataVisualizationContainer
+export const StateSummaryAnnouncement = () => (
+  <Announcement
+    id="state-summaries-2026"
+    startDate="2026-12-03T00:00:00"
+    endDate="2027-01-31T23:59:59"
+    announcementType="success"
+    text={
+      <span>
+        RespiLens state summaries are here: explore flu, COVID-19 and RSV
+        forecasts for your state with improved, detailed visualizations.{" "}
+        <Anchor
+          href="/summary"
+          fw={700}
+          c="blue.7"
+          style={{ fontSize: "inherit", verticalAlign: "baseline" }}
+        >
+          Explore the state summaries
+        </Anchor>
+      </span>
+    }
+  />
+);
+
 // Site notices, rendered full width above the page title (outside the
 // content container) by DataVisualizationContainer
 export const FrontPageAnnouncements = () => (
   <>
+    <StateSummaryAnnouncement />
     <FluSightStartAnnouncement />
     <MetroCastStartAnnouncement />
     <Announcement

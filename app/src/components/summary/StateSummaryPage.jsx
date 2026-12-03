@@ -6,6 +6,7 @@ import {
   Anchor,
   Button,
   ActionIcon,
+  CloseButton,
   Badge,
   Box,
   Center,
@@ -22,6 +23,7 @@ import {
   Text,
   Title,
   Tooltip,
+  Transition,
   useMantineColorScheme,
 } from "@mantine/core";
 import {
@@ -48,7 +50,14 @@ import {
   fetchNsspCountiesGeoJson,
   fetchNsspStatesGeoJson,
 } from "../../utils/nsspGeo";
-import { DistrictComparison, StateComparison } from "./SummaryComparison";
+import {
+  DistrictComparison,
+  Dot,
+  FOCUS_COLOR,
+  PEER_COLOR,
+  REFERENCE_COLOR,
+  StateComparison,
+} from "./SummaryComparison";
 import { getModelColor } from "../../config";
 import { STATE_OPTIONS, SUMMARY_STATES } from "./summaryStates";
 import { shiftDateStringByDays as shift } from "../../constants/chart";
@@ -351,7 +360,7 @@ const buildChart = ({
 };
 
 const PEAK_NOTE = (who) =>
-  ` The point${who.length > 1 ? "s" : ""} with error bars ${who.length > 1 ? "are" : "is"} ${who.join(" and ")} forecast${who.length > 1 ? "s" : ""} of this season's peak: how high it gets, and in which week.`;
+  ` The point${who.length > 1 ? "s" : ""} with error bars ${who.length > 1 ? "show" : "shows"} ${who.join(" and ")} forecast${who.length > 1 ? "s" : ""} of this season's peak: the median peak height (vertical position) in the median peak week (horizontal position). The bars show the uncertainty: vertical for how high the peak gets, horizontal for when it happens.`;
 
 // Flu: FluSight at state level, and MetroCast on the chart of the target it
 // forecasts (ED visits; hospital admissions in California), with the peak
@@ -829,21 +838,38 @@ const DiseasePanel = ({
   return (
     <>
       {contents.length > 1 && (
-        <Group gap="xs" mb="sm" aria-label="Sections on this tab">
-          <Text size="sm" c="dimmed">
-            Jump to
+        <Group
+          gap={6}
+          mb="sm"
+          aria-label="Sections on this tab"
+          style={{ rowGap: 2 }}
+        >
+          <Text size="xs" c="dimmed">
+            Jump to:
           </Text>
-          {contents.map((c) => (
-            <Button
-              key={c.title}
-              size="compact-sm"
-              variant={c.highlight ? "filled" : "light"}
-              color={c.highlight ? undefined : "gray"}
-              leftSection={c.highlight && <IconMapPin size={14} />}
-              onClick={() => jumpTo(c.title)}
-            >
-              {c.label}
-            </Button>
+          {contents.map((c, i) => (
+            <Fragment key={c.title}>
+              {i > 0 && (
+                <Text size="xs" c="dimmed" aria-hidden>
+                  ·
+                </Text>
+              )}
+              <Anchor
+                component="button"
+                size="xs"
+                fw={c.highlight ? 600 : 400}
+                c={c.highlight ? undefined : "dimmed"}
+                onClick={() => jumpTo(c.title)}
+              >
+                {c.highlight && (
+                  <IconMapPin
+                    size={12}
+                    style={{ verticalAlign: "-1px", marginRight: 2 }}
+                  />
+                )}
+                {c.label}
+              </Anchor>
+            </Fragment>
           ))}
         </Group>
       )}
@@ -857,7 +883,15 @@ const DiseasePanel = ({
         {hasCompare && (
           <Section
             title={compareTitle}
-            subtitle={`${compare.stateName} among all states, and the United States as a whole (dashed): the latest reported week, and the hub ensemble's forecast for each of the 2 to 4 weeks after it. Hospital admissions are per 100,000 people.`}
+            subtitle={
+              <>
+                {compare.stateName} (<Dot color={FOCUS_COLOR} />) among all
+                states (<Dot color={PEER_COLOR} />) and the United States as a
+                whole (<Dot color={REFERENCE_COLOR} />
+                ): the latest reported week, and the hub ensemble&apos;s
+                forecast for each of the 2 to 4 weeks after it.
+              </>
+            }
             sources={[section.source]}
             updated={updated}
           >
@@ -950,61 +984,119 @@ const ExternalLink = ({ href, children }) => (
   </Anchor>
 );
 
-// At the end of the page: where it all comes from, and a way to tell us
-// what would make it more useful
-const FeedbackBox = ({ stateName }) => (
-  <Paper withBorder radius="md" p="lg">
-    <Stack gap="sm">
-      <Title order={3}>Help improve this summary</Title>
-      <Text size="sm">
-        RespiLens provides this page as a visualization on top of an important
-        collective effort: the{" "}
-        <ExternalLink href="https://github.com/cdcepi/FluSight-forecast-hub">
-          FluSight
-        </ExternalLink>
-        ,{" "}
-        <ExternalLink href="https://reichlab.io/metrocast-dashboard/">
-          Flu MetroCast
-        </ExternalLink>
-        ,{" "}
-        <ExternalLink href="https://github.com/CDCgov/covid19-forecast-hub">
-          COVID-19
-        </ExternalLink>{" "}
-        and{" "}
-        <ExternalLink href="https://github.com/CDCgov/rsv-forecast-hub">
-          RSV
-        </ExternalLink>{" "}
-        Forecast Hubs, the modeling teams who submit their forecasts to them
-        every week, and the surveillance data from CDC&apos;s{" "}
-        <ExternalLink href="https://data.cdc.gov/Public-Health-Surveillance/Weekly-Hospital-Respiratory-Data-HRD-Metrics-by-Ju/ua7e-t2fy/about_data">
-          NHSN
-        </ExternalLink>{" "}
-        and{" "}
-        <ExternalLink href="https://www.cdc.gov/nssp/index.html">
-          NSSP
-        </ExternalLink>
-        .
-      </Text>
-      <Text size="sm">
-        This page is new, and we are looking for ways to make it more useful.
-        What do you need that is not there? What would you change? Please send
-        us even very short feedback using the button below.
-      </Text>
-      <Group>
-        <Button
-          component="a"
-          href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
-            `RespiLens state summary feedback (${stateName})`,
-          )}`}
-          variant="light"
-          leftSection={<IconMail size={16} />}
-        >
-          Send us your ideas
-        </Button>
-      </Group>
-    </Stack>
-  </Paper>
+// At the end of the page: where it all comes from
+const Credits = () => (
+  <Text size="xs" c="dimmed" lh={1.6}>
+    RespiLens provides this page as a visualization on top of an important
+    collective effort: the{" "}
+    <ExternalLink href="https://github.com/cdcepi/FluSight-forecast-hub">
+      FluSight
+    </ExternalLink>
+    ,{" "}
+    <ExternalLink href="https://reichlab.io/metrocast-dashboard/">
+      Flu MetroCast
+    </ExternalLink>
+    ,{" "}
+    <ExternalLink href="https://github.com/CDCgov/covid19-forecast-hub">
+      COVID-19
+    </ExternalLink>{" "}
+    and{" "}
+    <ExternalLink href="https://github.com/CDCgov/rsv-forecast-hub">
+      RSV
+    </ExternalLink>{" "}
+    Forecast Hubs, the modeling teams who submit their forecasts to them every
+    week, and the surveillance data from CDC&apos;s{" "}
+    <ExternalLink href="https://data.cdc.gov/Public-Health-Surveillance/Weekly-Hospital-Respiratory-Data-HRD-Metrics-by-Ju/ua7e-t2fy/about_data">
+      NHSN
+    </ExternalLink>{" "}
+    and{" "}
+    <ExternalLink href="https://www.cdc.gov/nssp/index.html">NSSP</ExternalLink>
+    .
+  </Text>
 );
+
+const FEEDBACK_DISMISSED = "summary-feedback-dismissed";
+const readDismissed = () => {
+  try {
+    return sessionStorage.getItem(FEEDBACK_DISMISSED) === "true";
+  } catch {
+    return false;
+  }
+};
+
+// A request for feedback, in the bottom corner once the reader has scrolled
+// a fair way down; closed, it stays closed for the browser session
+const FeedbackToast = ({ stateName }) => {
+  const [dismissed, setDismissed] = useState(readDismissed);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (dismissed || scrolled) return undefined;
+    const onScroll = () => {
+      if (window.scrollY > Math.max(600, window.innerHeight * 0.8))
+        setScrolled(true);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [dismissed, scrolled]);
+  const dismiss = () => {
+    try {
+      sessionStorage.setItem(FEEDBACK_DISMISSED, "true");
+    } catch {
+      // Private windows: closed for this page only
+    }
+    setDismissed(true);
+  };
+  return (
+    <Transition mounted={scrolled && !dismissed} transition="slide-up">
+      {(styles) => (
+        <Paper
+          withBorder
+          shadow="lg"
+          radius="md"
+          p="md"
+          role="dialog"
+          aria-label="Feedback on this summary"
+          style={{
+            ...styles,
+            position: "fixed",
+            right: 16,
+            bottom: 16,
+            width: "min(340px, calc(100vw - 32px))",
+            zIndex: 300,
+          }}
+        >
+          <Group justify="space-between" align="flex-start" wrap="nowrap">
+            <Text fw={700} size="sm">
+              Help us improve this summary
+            </Text>
+            <CloseButton
+              size="sm"
+              onClick={dismiss}
+              aria-label="Close the feedback request"
+            />
+          </Group>
+          <Text size="sm" mt={4}>
+            This page is new. What is missing, or what would you change? Even a
+            one-line reply helps.
+          </Text>
+          <Button
+            component="a"
+            href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
+              `RespiLens state summary feedback (${stateName})`,
+            )}`}
+            variant="light"
+            size="xs"
+            mt="sm"
+            leftSection={<IconMail size={14} />}
+          >
+            Send us your ideas
+          </Button>
+        </Paper>
+      )}
+    </Transition>
+  );
+};
 
 const StateSummaryPage = () => {
   const { location, date } = useParams();
@@ -1177,7 +1269,7 @@ const StateSummaryPage = () => {
         description={`Flu, COVID-19 and RSV forecast summary for ${config.name}: ED visits, hospital admissions, peak and sub-state forecasts.`}
         canonicalPath={`/summary/${stateCode}`}
       />
-      <Container size="xl" pt="md" pb="xl">
+      <Container size="lg" pt="md" pb="xl">
         <Stack gap="xl">
           <Group justify="space-between" align="flex-end" wrap="wrap">
             <div>
@@ -1267,9 +1359,20 @@ const StateSummaryPage = () => {
 
           <Alert
             variant="light"
-            color="orange"
+            color="red"
             icon={<IconAlertTriangle size={18} />}
             py="xs"
+            // Red throughout, not only the icon as the theme's alerts are
+            styles={{
+              root: {
+                background: "var(--mantine-color-red-light)",
+                borderColor: "var(--mantine-color-red-outline)",
+              },
+              message: {
+                color: "var(--mantine-color-red-light-color)",
+                fontWeight: 500,
+              },
+            }}
           >
             {FORECAST_NOTE}
           </Alert>
@@ -1325,7 +1428,8 @@ const StateSummaryPage = () => {
             </Tabs>
           )}
 
-          {sections && <FeedbackBox stateName={config.name} />}
+          {sections && <Credits />}
+          {sections && <FeedbackToast stateName={config.name} />}
         </Stack>
       </Container>
     </>

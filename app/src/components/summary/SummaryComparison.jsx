@@ -5,6 +5,7 @@ import {
   Button,
   Group,
   SegmentedControl,
+  Select,
   SimpleGrid,
   Stack,
   Text,
@@ -36,11 +37,20 @@ const PALETTE = [
   "#3182bd",
   "#08519c",
 ];
-const FOCUS_COLOR = "#e03131";
-const SELECTED_COLOR = "#f08c00";
+export const FOCUS_COLOR = "#e03131";
+export const SELECTED_COLOR = "#f08c00";
+// The other peers' reported values
+export const PEER_COLOR = "#adb5bd";
 // The reference (the United States among states, the state among its
-// districts): its own color, joined by a dashed line
-const REFERENCE_COLOR = "#7048e8";
+// districts): a dot of its own color, like the highlighted peers
+export const REFERENCE_COLOR = "#7048e8";
+
+// A colored dot, as in the charts, for the text that explains them
+export const Dot = ({ color }) => (
+  <Text span c={color} fw={700} inherit>
+    ●
+  </Text>
+);
 const REFERENCE = "__reference";
 
 const shortDate = (date) =>
@@ -80,6 +90,7 @@ const SummaryComparison = ({
   projection,
   format,
   suffix = "",
+  axisTitle,
   peers,
   // States: a compact strip first, the full ranking on demand. Districts
   // are few, so they always show the ranking.
@@ -179,7 +190,7 @@ const SummaryComparison = ({
     // hover. A fixed small jitter keeps neighbours apart; the highlighted
     // ones sit on the row's line, drawn last so they stay on top.
     const highlighted = [selected, focus].filter((k) => k && rows[k]);
-    // The reference has its own dashed trace below
+    // The reference has its own trace below
     const stripOrder = [
       ...order.filter((k) => k !== REFERENCE && !highlighted.includes(k)),
       ...highlighted,
@@ -220,7 +231,7 @@ const SummaryComparison = ({
         1,
         `Reported, week ending ${weekLabel(0)}`,
         "circle",
-        "#adb5bd",
+        PEER_COLOR,
       ),
       stripRow(
         4,
@@ -229,14 +240,14 @@ const SummaryComparison = ({
         "diamond",
         PALETTE[4],
       ),
-      // The reference, reported to forecast, dashed
+      // The reference, reported to forecast, drawn like a highlighted peer
       ...(ref
         ? [
             {
               x: [ref[0], ref[4]],
               y: [1, 0],
               mode: "lines+markers",
-              line: { color: REFERENCE_COLOR, width: 2, dash: "dash" },
+              line: { color: REFERENCE_COLOR, width: 1.5, dash: "dot" },
               marker: {
                 symbol: ["circle", "diamond"],
                 size: 12,
@@ -259,36 +270,20 @@ const SummaryComparison = ({
       labels: y,
       data: [
         {
-          x: order
-            .filter((k) => k !== REFERENCE)
-            .flatMap((k) => [all[k][0], all[k][4], null]),
-          y: order
-            .filter((k) => k !== REFERENCE)
-            .flatMap((k) => [label(k), label(k), null]),
+          x: order.flatMap((k) => [all[k][0], all[k][4], null]),
+          y: order.flatMap((k) => [label(k), label(k), null]),
           mode: "lines",
           line: { color: ink.grid, width: 2 },
           hoverinfo: "skip",
           showlegend: false,
         },
-        ...(ref && order.includes(REFERENCE)
-          ? [
-              {
-                x: [ref[0], ref[4]],
-                y: [label(REFERENCE), label(REFERENCE)],
-                mode: "lines",
-                line: { color: REFERENCE_COLOR, width: 2, dash: "dash" },
-                hoverinfo: "skip",
-                showlegend: false,
-              },
-            ]
-          : []),
         {
           x: order.map((k) => all[k][0]),
           y,
           customdata: order,
           mode: "markers",
           name: `Reported, week ending ${weekLabel(0)}`,
-          marker: { size: 6, color: order.map((k) => color(k, "#adb5bd")) },
+          marker: { size: 6, color: order.map((k) => color(k, PEER_COLOR)) },
           hovertemplate: `%{y}<br>Reported, week ending ${weekLabel(0)}: %{x:.2f}${suffix}<extra></extra>`,
         },
         {
@@ -308,12 +303,22 @@ const SummaryComparison = ({
     };
   }, [rows, names, focus, selected, colorScheme, suffix, reference]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const peer = peers === "states" ? "state" : "district";
+  // Every peer but the summary's own, by name
+  const compareOptions = useMemo(
+    () =>
+      Object.keys(rows)
+        .filter((key) => key !== focus && names[key])
+        .map((key) => ({ value: key, label: names[key] }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [rows, names, focus],
+  );
   const base = getBaseChartLayout(colorScheme, { compact: true });
   // Every peer ranked, reported → forecast: beside the map for districts,
   // full width under it for states once expanded
   const rankingChart = (
     <Plot
-      style={{ width: "100%", height: chart.height }}
+      style={{ width: "100%", height: chart.height + 20 }}
       data={chart.data}
       useResizeHandler
       layout={{
@@ -334,6 +339,7 @@ const SummaryComparison = ({
           rangemode: "tozero",
           ticksuffix: suffix,
           automargin: true,
+          title: { text: axisTitle, font: { size: 11 } },
         },
         yaxis: {
           ...base.yaxis,
@@ -418,36 +424,40 @@ const SummaryComparison = ({
         <Stack gap={4}>
           {focus && (
             <Text size="sm">
-              <Text span c={FOCUS_COLOR} fw={600}>
-                ●
-              </Text>{" "}
-              {describe(focus)}
+              <Dot color={FOCUS_COLOR} /> {describe(focus)}
             </Text>
           )}
           {selected && selected !== focus && (
             <Text size="sm">
-              <Text span c={SELECTED_COLOR} fw={600}>
-                ●
-              </Text>{" "}
-              {describe(selected)}
+              <Dot color={SELECTED_COLOR} /> {describe(selected)}
             </Text>
           )}
           {reference && (
             <Text size="sm">
-              <Text span c={REFERENCE_COLOR} fw={700}>
-                - -
-              </Text>{" "}
-              {describeReference()}
+              <Dot color={REFERENCE_COLOR} /> {describeReference()}
             </Text>
           )}
-          <Text size="xs" c="dimmed">
-            Highlight another {peers === "states" ? "state" : "district"} by
-            clicking it on the map.
-          </Text>
+          <Group gap="xs" wrap="nowrap" align="center">
+            <Select
+              size="xs"
+              w={220}
+              searchable
+              clearable
+              placeholder={`Compare with another ${peer}`}
+              aria-label={`Compare with another ${peer}`}
+              leftSection={selected && <Dot color={SELECTED_COLOR} />}
+              value={selected && selected !== focus ? selected : null}
+              onChange={setSelected}
+              data={compareOptions}
+            />
+            <Text size="xs" c="dimmed">
+              or click one on the map
+            </Text>
+          </Group>
           {!collapsible && rankingChart}
           {!expanded && (
             <Plot
-              style={{ width: "100%", height: 150 }}
+              style={{ width: "100%", height: 170 }}
               data={chart.strip}
               useResizeHandler
               layout={{
@@ -460,6 +470,7 @@ const SummaryComparison = ({
                   rangemode: "tozero",
                   ticksuffix: suffix,
                   automargin: true,
+                  title: { text: axisTitle, font: { size: 11 } },
                 },
                 yaxis: {
                   ...base.yaxis,
@@ -499,9 +510,14 @@ const SummaryComparison = ({
 };
 
 const METRICS = {
-  ed: { label: "ED visits (%)", format: (v) => `${v.toFixed(2)}%` },
+  ed: {
+    label: "ED visits (%)",
+    axis: "Share of emergency department visits",
+    format: (v) => `${v.toFixed(2)}%`,
+  },
   hosp: {
     label: "Hospital admissions per 100k",
+    axis: "Weekly hospital admissions per 100,000 people",
     format: (v) => v.toFixed(1),
   },
 };
@@ -546,6 +562,7 @@ export const StateComparison = ({ day, snapshot, geo, stateCode, date }) => {
           projection="usa"
           format={METRICS[metric].format}
           suffix={metric === "ed" ? "%" : ""}
+          axisTitle={METRICS[metric].axis}
           peers="states"
           collapsible
         />
@@ -597,6 +614,7 @@ export const DistrictComparison = ({ day, snapshot, geo, stateCode, date }) => {
       projection="state"
       format={METRICS[metric].format}
       suffix={metric === "ed" ? "%" : ""}
+      axisTitle={METRICS[metric].axis}
       peers="districts"
     />
   );
