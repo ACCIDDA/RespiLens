@@ -92,6 +92,21 @@ jobs:
           --data-path $GITHUB_WORKSPACE/app/public/processed_data \
           --flu-metrocast-hub-path $GITHUB_WORKSPACE/flu-metrocast
 
+    # Forecasts in open hub PRs that passed validation, shown as pending.
+    # Kept apart in <dataset>/pending/: if this fails, the site just has none.
+    - name: Add forecasts from open hub PRs
+      continue-on-error: true
+      timeout-minutes: 10
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python scripts/fetch_pending_prs.py \
+          --output-path $GITHUB_WORKSPACE/app/public/processed_data \
+          --flusight-hub-path $GITHUB_WORKSPACE/FluSight-forecast-hub \
+          --rsv-hub-path $GITHUB_WORKSPACE/rsv-forecast-hub \
+          --covid-hub-path $GITHUB_WORKSPACE/covid19-forecast-hub \
+          --flu-metrocast-hub-path $GITHUB_WORKSPACE/flu-metrocast
+
     - name: Upload all processed data as a single artifact
       uses: actions/upload-artifact@v4
       with:

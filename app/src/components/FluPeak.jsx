@@ -27,6 +27,7 @@ import useForecastDateDrag from "../hooks/useForecastDateDrag";
 import { buildPeakForecastTraces } from "../utils/peakForecastTraces";
 import { copyRange, getRelayoutXRange } from "../utils/plotRange";
 import ChartCaption from "./ChartCaption";
+import { getPendingModels } from "../utils/pendingForecasts";
 
 const FLU_PEAK_SEASON_START_MONTH_INDEX = 7;
 const FLU_PEAK_SEASON_START_MONTH = 8;
@@ -194,6 +195,11 @@ const FluPeak = ({
     });
     return activeModelSet;
   }, [peaks, selectedDates, peakDates]);
+
+  const pendingPeakModels = useMemo(
+    () => getPendingModels(peaks, selectedDates),
+    [peaks, selectedDates],
+  );
 
   const calculateYRange = useCallback((chartData, xRange) => {
     if (!chartData?.length || !xRange) {
@@ -496,6 +502,7 @@ const FluPeak = ({
           selectedModels={selectedModels}
           setSelectedModels={setSelectedModels}
           activeModels={activePeakModels}
+          pendingModels={pendingPeakModels}
           selectedDates={selectedDates}
           colorSeed={colorSeed}
           keyboardShortcut

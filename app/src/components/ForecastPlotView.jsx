@@ -33,6 +33,7 @@ import {
 } from "../utils/forecastSeasons";
 import { copyRange, getRelayoutXRange } from "../utils/plotRange";
 import ChartCaption from "./ChartCaption";
+import { getPendingModels } from "../utils/pendingForecasts";
 
 const FORECAST_DATASET_KEYS_BY_VIEW = {
   fludetailed: "flusight",
@@ -210,6 +211,11 @@ const ForecastPlotView = ({
 
     return activeModelSet;
   }, [activeModelsOverride, forecasts, selectedDates, resolvedForecastTarget]);
+
+  const pendingModels = useMemo(
+    () => getPendingModels(forecasts, selectedDates, resolvedForecastTarget),
+    [forecasts, selectedDates, resolvedForecastTarget],
+  );
 
   const defaultRange = useMemo(() => getDefaultRange(), [getDefaultRange]);
 
@@ -414,6 +420,7 @@ const ForecastPlotView = ({
           selectedModels={selectedModels}
           setSelectedModels={setSelectedModels}
           activeModels={activeModels}
+          pendingModels={pendingModels}
           selectedDates={selectedDates}
           colorSeed={colorSeed}
           keyboardShortcut

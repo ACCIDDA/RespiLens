@@ -51,6 +51,11 @@ import {
 import { getVisiblePredictions } from "../../utils/forecastPredictions";
 import { copyRange, getRelayoutXRange } from "../../utils/plotRange";
 import ChartCaption from "../ChartCaption";
+import {
+  fetchPendingForecasts,
+  getPendingModels,
+  mergePendingForecasts,
+} from "../../utils/pendingForecasts";
 import { buildPeakForecastTraces } from "../../utils/peakForecastTraces";
 
 const METRO_STATE_MAP = {
@@ -712,6 +717,11 @@ const MetroCastView = ({
     );
   }, [forecasts, selectedDates, selectedTarget]);
 
+  const pendingModels = useMemo(
+    () => getPendingModels(forecasts, selectedDates, selectedTarget),
+    [forecasts, selectedDates, selectedTarget],
+  );
+
   const { data: childData, loading: loadingChildren } = useAsyncData(
     stateCode && metadata?.locations
       ? async () => {
@@ -720,12 +730,20 @@ const MetroCastView = ({
           );
           const entries = await Promise.all(
             cityList.map((city) =>
-              fetchJson(
-                getDataPath(
-                  `flumetrocast/${city.abbreviation}_flu_metrocast.json`,
+              Promise.all([
+                fetchJson(
+                  getDataPath(
+                    `flumetrocast/${city.abbreviation}_flu_metrocast.json`,
+                  ),
                 ),
-              ).then(
-                (json) => [city.abbreviation, json],
+                fetchPendingForecasts(
+                  `flumetrocast/pending/${city.abbreviation}_flu_metrocast.json`,
+                ),
+              ]).then(
+                ([json, pending]) => [
+                  city.abbreviation,
+                  mergePendingForecasts(json, pending),
+                ],
                 (e) => {
                   console.error(e);
                   return null;
@@ -778,6 +796,7 @@ const MetroCastView = ({
           setSelectedModels={setSelectedModels}
           colorSeed={colorSeed}
           activeModels={activeModels}
+          pendingModels={pendingModels}
           modelTags={modelTags}
           selectedDates={selectedDates}
           keyboardShortcut

@@ -1,5 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import { getDataPath } from "../utils/paths";
+import {
+  fetchPendingForecasts,
+  mergePendingForecasts,
+} from "../utils/pendingForecasts";
 
 export const useForecastData = (location, viewType) => {
   const [data, setData] = useState(null);
@@ -89,9 +93,19 @@ export const useForecastData = (location, viewType) => {
           `${datasetConfig.directory}/metadata.json`,
         );
 
-        const [dataResponse, metadataResponse] = await Promise.all([
+        // Forecasts from open hub PRs, if this build has any for the
+        // location: never a reason to fail
+        const hasPending = !["nhsnall", "nsspall"].includes(viewType);
+        const pendingRequest = hasPending
+          ? fetchPendingForecasts(
+              `${datasetConfig.directory}/pending/${resolvedLocation}_${datasetConfig.suffix}.json`,
+            )
+          : Promise.resolve(null);
+
+        const [dataResponse, metadataResponse, pending] = await Promise.all([
           fetch(dataPath),
           fetch(metadataPath),
+          pendingRequest,
         ]);
 
         if (!dataResponse.ok)
@@ -101,7 +115,10 @@ export const useForecastData = (location, viewType) => {
             `Failed to fetch metadata: ${metadataResponse.status}`,
           );
 
-        const jsonData = await dataResponse.json();
+        const jsonData = mergePendingForecasts(
+          await dataResponse.json(),
+          pending,
+        );
         const jsonMetadata = await metadataResponse.json();
         // A location already left: drop it
         if (!active) return;
