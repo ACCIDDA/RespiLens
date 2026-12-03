@@ -465,7 +465,7 @@ def save_json_file(
         output_filename: str,
         file_contents: dict,
         overwrite: bool,
-        indent: int | None = 4,
+        indent: int | None = None,
 ) -> None:
     """
     Save an already-validated JSON to output_path/pathogen-ext/file_name.json.
