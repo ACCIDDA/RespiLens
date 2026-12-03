@@ -86,6 +86,11 @@ body {
   fill: transparent !important;
 }
 
+/* Reserve space for the date controls in the live chart and keep the title in PNG exports. */
+.js-plotly-plot:has(+ .respilens-flu-histogram-dates) .x2title {
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .respilens-card-interactive {
     transition: none;

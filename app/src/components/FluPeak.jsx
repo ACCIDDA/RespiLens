@@ -24,6 +24,10 @@ import {
 } from "../utils/scaleUtils";
 import { useChartReset } from "../hooks/useChartReset";
 import useForecastDateDrag from "../hooks/useForecastDateDrag";
+import {
+  extendSliderRangeForHistoricalSeasons,
+  HISTORICAL_GROUND_TRUTH_LEGEND_GROUP,
+} from "../utils/forecastSeasons";
 import { buildPeakForecastTraces } from "../utils/peakForecastTraces";
 import { copyRange, getRelayoutXRange } from "../utils/plotRange";
 import ChartCaption from "./ChartCaption";
@@ -118,7 +122,7 @@ const buildHistoricalPeakGroundTruthTraces = ({
         type: "scatter",
         mode: "lines",
         name: "Historical Seasons",
-        legendgroup: "history",
+        legendgroup: HISTORICAL_GROUND_TRUTH_LEGEND_GROUP,
         showlegend: showLegend,
         line: { color: "#d3d3d3", width: 1.5 },
         customdata: sourcePoints.map((point) => [
@@ -356,7 +360,7 @@ const FluPeak = ({
     let end = getFluPeakSeasonEndDate(lastDate);
     if (lastDate > end) end = lastDate;
     plotData.forEach((trace) => {
-      if (trace.legendgroup === "history") return;
+      if (trace.legendgroup === HISTORICAL_GROUND_TRUTH_LEGEND_GROUP) return;
       (trace.x || []).forEach((x) => {
         const date = typeof x === "string" ? x.slice(0, 10) : null;
         if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
@@ -385,7 +389,10 @@ const FluPeak = ({
     ];
   }, [fullDataRange, groundTruth, peakDates]);
 
-  const rangesliderRange = useMemo(() => fullDataRange, [fullDataRange]);
+  const rangesliderRange = useMemo(
+    () => extendSliderRangeForHistoricalSeasons(fullDataRange, plotData),
+    [fullDataRange, plotData],
+  );
 
   const displayedYRange = useMemo(() => {
     const currentRange = xAxisRange || defaultRange;
