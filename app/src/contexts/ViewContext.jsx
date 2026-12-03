@@ -5,6 +5,7 @@ import { useForecastData } from "../hooks/useForecastData";
 import { ViewContext } from "./ViewContextObject";
 import { APP_CONFIG, DATASETS } from "../config";
 import { getDataPath } from "../utils/paths";
+import { getLatestMergedDate } from "../utils/pendingForecasts";
 import {
   buildForecastUrl,
   getForecastRouteError,
@@ -514,6 +515,17 @@ export const ViewProvider = ({ children }) => {
     return availableDates || [];
   }, [viewType, availablePeakDates, availableDates]);
 
+  // The default date: the latest with a merged forecast, not one only open
+  // hub PRs have reached
+  const defaultDate = useMemo(
+    () =>
+      getLatestMergedDate(
+        availableDatesToExpose,
+        viewType === "flu_peak" ? peaks : data?.forecasts,
+      ),
+    [availableDatesToExpose, viewType, peaks, data],
+  );
+
   // A pending date write belongs to the view it was made in
   useEffect(() => () => clearTimeout(dateUrlTimerRef.current), [viewType]);
 
@@ -602,17 +614,13 @@ export const ViewProvider = ({ children }) => {
     if (validUrlDates.length > 0) {
       datesToSet = validUrlDates;
     } else {
-      const latestDate =
-        availableDatesToExpose[availableDatesToExpose.length - 1];
-      if (latestDate) {
-        datesToSet = [latestDate];
+      if (defaultDate) {
+        datesToSet = [defaultDate];
       }
     }
 
-    const latestDate =
-      availableDatesToExpose[availableDatesToExpose.length - 1];
     const isDefaultDate =
-      datesToSet.length === 1 && datesToSet[0] === latestDate;
+      datesToSet.length === 1 && datesToSet[0] === defaultDate;
     const requestedDates = params.dates || [];
     if (
       requestedDates.length > 0 &&
@@ -672,6 +680,7 @@ export const ViewProvider = ({ children }) => {
     availableDatesToExpose,
     availableTargetsToExpose,
     metrocastSpan,
+    defaultDate,
   ]);
 
   useEffect(() => {
@@ -1092,9 +1101,8 @@ export const ViewProvider = ({ children }) => {
       setSelectedDates(nextDates);
       clearTimeout(dateUrlTimerRef.current);
       dateUrlTimerRef.current = setTimeout(() => {
-        const latestDate =
-          availableDatesToExpose[availableDatesToExpose.length - 1];
-        const isDefault = nextDates.length === 1 && nextDates[0] === latestDate;
+        const isDefault =
+          nextDates.length === 1 && nextDates[0] === defaultDate;
         updateDatasetParams({ dates: isDefault ? [] : nextDates });
       }, DATE_URL_DELAY_MS);
     },

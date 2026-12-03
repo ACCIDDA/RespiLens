@@ -1,6 +1,7 @@
+import csv
+import datetime
 import json
 import sys
-import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -10,8 +11,42 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT / "scripts"))
 
 from external_data import load_inputs
+from forecastchecker_fetch import forecastchecker_fetch
 from processors import FlusightDataProcessor, FluMetrocastDataProcessor, RSVDataProcessor, COVIDDataProcessor
 from helper import hubverse_df_preprocessor
+
+
+def test_forecastchecker_exports_latest_valid_ground_truth(tmp_path):
+    hub = tmp_path / "hub"
+    locations = hub / "auxiliary-data" / "locations.csv"
+    locations.parent.mkdir(parents=True)
+    locations.write_text("location,location_name\n01,Alabama\n02,Alaska\n")
+    original = hub / "target-data" / "time-series.csv"
+    original.parent.mkdir()
+    original.write_text(
+        "location,target,target_end_date,as_of,observation\n"
+        "01,hospitalizations,2026-10-03,2026-10-07,12\n"
+        "01,hospitalizations,2026-10-03,2026-10-04,8\n"
+        "01,hospitalizations,2026-10-03,2026-10-07,14\n"
+        "01,hospitalizations,2026-10-03,2026-10-08,invalid\n"
+        "01,visits,2026-10-03,2026-10-07,1\n"
+        "02,hospitalizations,2026-10-03,2026-10-07,19\n"
+        "01,hospitalizations,2026-10-10,2026-10-11,22\n"
+    )
+
+    output = tmp_path / "output"
+    forecastchecker_fetch(str(hub), "test-hub", str(output))
+    exported = output / "forecastchecker" / "test-hub"
+    with (exported / "time-series.csv").open(newline="") as csv_file:
+        rows = list(csv.reader(csv_file))
+    assert rows == [
+        ["location", "target", "target_end_date", "as_of", "observation"],
+        ["01", "hospitalizations", "2026-10-03", "2026-10-07", "14"],
+        ["01", "visits", "2026-10-03", "2026-10-07", "1"],
+        ["02", "hospitalizations", "2026-10-03", "2026-10-07", "19"],
+        ["01", "hospitalizations", "2026-10-10", "2026-10-11", "22"],
+    ]
+    assert (exported / "locations.csv").read_bytes() == locations.read_bytes()
 
 
 def _load_expected(filename: str) -> dict:

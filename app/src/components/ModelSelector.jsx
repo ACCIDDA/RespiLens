@@ -9,11 +9,43 @@ import {
   Checkbox,
   CloseButton,
   Tooltip,
+  Badge,
 } from "@mantine/core";
 import { IconSearch } from "@tabler/icons-react";
 import { getModelColor, getModelStyle } from "../config/datasets";
 import { useKeyboardShortcut } from "../hooks/useKeyboardShortcut";
 import ShortcutHint from "./ShortcutHint";
+import { PENDING_NOTE } from "../utils/pendingForecasts";
+
+// Marks a model whose forecast comes from an open hub PR, and links to it
+const PendingBadge = ({ pending }) => (
+  <Tooltip
+    label={
+      pending.merged
+        ? `PR #${pending.pr} was merged after the site's last full update; shown from the PR until that update has it.`
+        : `${PENDING_NOTE} Open PR #${pending.pr} on GitHub.`
+    }
+    multiline
+    w={260}
+    openDelay={200}
+  >
+    <Badge
+      component="a"
+      href={pending.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      size="xs"
+      radius="sm"
+      color="orange"
+      variant="light"
+      ml={6}
+      style={{ cursor: "pointer", flexShrink: 0, textTransform: "none" }}
+      onClick={(event) => event.stopPropagation()}
+    >
+      PR #{pending.pr}
+    </Badge>
+  </Tooltip>
+);
 
 // Model picker under the chart: one filterable checklist, coloured like the
 // chart's lines. "All" (the default, and while searching) lists every model
@@ -25,6 +57,8 @@ const ModelSelector = ({
   activeModels = null,
   // Map of model to a { label, title } superscript (MetroCast's ST / LT)
   modelTags = null,
+  // Map of model to { pr, url }: forecasts from open hub PRs, not merged yet
+  pendingModels = null,
   allowMultiple = true,
   disabled = false,
   modelColorFn = null,
@@ -251,24 +285,42 @@ const ModelSelector = ({
                   },
                 }}
                 label={
-                  modelTags?.has(model) ? (
-                    <>
-                      {model}
-                      <Text
-                        component="sup"
-                        span
-                        c="dimmed"
-                        fz={9}
-                        fw={600}
-                        ml={2}
-                        title={modelTags.get(model).title}
-                      >
-                        {modelTags.get(model).label}
-                      </Text>
-                    </>
-                  ) : (
-                    model
-                  )
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      maxWidth: "100%",
+                    }}
+                  >
+                    <span
+                      style={{
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {modelTags?.has(model) ? (
+                        <>
+                          {model}
+                          <Text
+                            component="sup"
+                            span
+                            c="dimmed"
+                            fz={9}
+                            fw={600}
+                            ml={2}
+                            title={modelTags.get(model).title}
+                          >
+                            {modelTags.get(model).label}
+                          </Text>
+                        </>
+                      ) : (
+                        model
+                      )}
+                    </span>
+                    {pendingModels?.has(model) && (
+                      <PendingBadge pending={pendingModels.get(model)} />
+                    )}
+                  </span>
                 }
                 title={active ? model : undefined}
               />
@@ -291,6 +343,23 @@ const ModelSelector = ({
             );
           })}
         </div>
+      )}
+      {visibleModels.some((model) => pendingModels?.has(model)) && (
+        <Text size="xs" c="dimmed">
+          <Badge
+            component="span"
+            size="xs"
+            radius="sm"
+            color="orange"
+            variant="light"
+            mr={4}
+            style={{ textTransform: "none", verticalAlign: "baseline" }}
+          >
+            PR
+          </Badge>
+          indicates an open pull request to the hub. It isn&apos;t merged yet
+          and should be considered with caution.
+        </Text>
       )}
       {hasDashedLine && (
         <Text size="xs" c="dimmed">

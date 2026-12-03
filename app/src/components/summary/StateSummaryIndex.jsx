@@ -75,7 +75,7 @@ const StateSummaryIndex = () => {
         description="Flu, COVID-19 and RSV forecast summaries for every state: ED visits, hospital admissions, peak and health-district forecasts."
         canonicalPath="/summary"
       />
-      <Container size="xl" pt="md" pb="xl">
+      <Container size="lg" pt="md" pb="xl">
         <Stack gap="lg">
           <Group justify="space-between" align="flex-end" wrap="wrap">
             <div>
@@ -86,8 +86,7 @@ const StateSummaryIndex = () => {
                 </Badge>
               </Group>
               <Text c="dimmed">
-                Ensemble forecasts of flu, COVID-19 and RSV for one state on one
-                page. Pick a state on the map or in the list.
+                Pick a state on the map or in the list to view its summary.
               </Text>
             </div>
             <Select

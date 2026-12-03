@@ -1,5 +1,6 @@
 import { getModelStyle } from "../config/datasets";
 import { hexToRgba } from "./modelColorUtils";
+import { describePending } from "./pendingForecasts";
 
 /**
  * Peak forecasts (FluSight's "peak inc flu hosp" and "peak week inc flu
@@ -50,6 +51,8 @@ export const buildPeakForecastTraces = ({
     const baseColorHex = modelColorFn ? modelColorFn(model) : style.color;
     const modelMarker = style.marker;
     const capSize = compact ? 6 : 10;
+    // Set when a shown peak comes from an open hub PR
+    let pending = null;
     const width50 = compact ? 2.5 : 4;
 
     datesToCheck.forEach((refDate, index) => {
@@ -77,6 +80,8 @@ export const buildPeakForecastTraces = ({
       const timingData = dateData[weekTarget]?.[model];
       if (!timingData || !timingData.predictions) return;
 
+      const pointPending = intensityData.pending || timingData.pending || null;
+      pending = pending || pointPending;
       const tPreds = timingData.predictions;
       const dateArray = tPreds["peak week"] || tPreds["values"];
       const probArray = tPreds["probabilities"];
@@ -230,6 +235,7 @@ export const buildPeakForecastTraces = ({
 
       hoverTexts.push(
         `${model}<br>` +
+          (pointPending ? `<i>${describePending(pointPending)}</i><br>` : "") +
           `<b>Peak timing:</b><br>` +
           `Median Week: <b>${bestDateStr}</b><br>` +
           timing50Row +
@@ -272,7 +278,7 @@ export const buildPeakForecastTraces = ({
       traces.push({
         x: [null],
         y: [null],
-        name: model + nameSuffix,
+        name: model + (pending ? ` (PR #${pending.pr})` : "") + nameSuffix,
         type: "scatter",
         mode: "markers",
         marker: {

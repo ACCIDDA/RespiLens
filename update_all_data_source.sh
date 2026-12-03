@@ -49,3 +49,12 @@ python scripts/process_RespiLens_data.py \
 python scripts/build_summary_snapshot.py \
   --data-path "${SCRIPT_DIR}/app/public/processed_data" \
   --flu-metrocast-hub-path "${SCRIPT_DIR}/flu-metrocast"
+
+# Forecasts in open hub PRs that passed validation (needs the gh CLI); optional
+python scripts/fetch_pending_prs.py \
+  --output-path "${SCRIPT_DIR}/app/public/processed_data" \
+  --flusight-hub-path "${SCRIPT_DIR}/FluSight-forecast-hub" \
+  --rsv-hub-path "${SCRIPT_DIR}/rsv-forecast-hub" \
+  --covid-hub-path "${SCRIPT_DIR}/covid19-forecast-hub" \
+  --flu-metrocast-hub-path "${SCRIPT_DIR}/flu-metrocast" \
+  || echo "No pending PR forecasts this time."

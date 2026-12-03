@@ -3,16 +3,44 @@
 import logging
 import shutil
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pandas as pd
 
 logger = logging.getLogger(__name__)
 
 
+def _latest_ground_truth(time_series: pd.DataFrame) -> pd.DataFrame:
+    """Keep the last valid row on the newest revision day for each observation."""
+    keys = ["location", "target", "target_end_date"]
+    selection = time_series[keys].astype("string").apply(lambda column: column.str.strip())
+    selection["target_end_date"] = pd.to_datetime(
+        selection["target_end_date"], format="mixed", errors="coerce", utc=True
+    ).dt.normalize()
+    observation = time_series["observation"].astype("string").str.strip()
+    # The frontend reads a blank observation as zero and skips non-numeric text.
+    valid_observation = pd.to_numeric(
+        observation.fillna("").replace("", "0"), errors="coerce"
+    ).notna()
+    valid = selection["target_end_date"].notna() & valid_observation
+    if "as_of" in time_series:
+        selection["as_of"] = pd.to_datetime(
+            time_series["as_of"].astype("string").str.strip(),
+            format="mixed", errors="coerce", utc=True,
+        ).dt.normalize()
+        valid &= selection["as_of"].notna()
+        selection = selection.loc[valid].sort_values("as_of", kind="stable")
+    else:
+        selection = selection.loc[valid]
+
+    latest = selection.drop_duplicates(keys, keep="last")
+    return time_series.loc[latest.index.sort_values()]
+
+
 def forecastchecker_fetch(hub_path: str, folder_name: str, output_path: str) -> None:
     """
-    Given hub path, fetch locations.csv and time-series.csv/.parquet.
-    Store in output_path/forecastchecker/<folder_name>
+    Export locations and the latest ground truth as CSV for ForecastChecker.
+    Read ground truth from the hub's CSV or Parquet file.
     """
     hub = Path(hub_path)
     destination_dir = Path(output_path) / "forecastchecker" / folder_name
@@ -40,17 +68,21 @@ def forecastchecker_fetch(hub_path: str, folder_name: str, output_path: str) -> 
     # send locations.csv to destination
     shutil.copy2(locations_file, destination_dir / locations_file.name)
 
-    # send time-series data to destination.
-    # Forecast Checker consumes CSV records in the browser, so when a hub stores
-    # time-series as parquet we also materialize a CSV copy at the generic
-    # `time-series.csv` path that the frontend already expects.
-    shutil.copy2(time_series_file, destination_dir / time_series_file.name)
     if time_series_file.suffix == ".parquet":
-        pd.read_parquet(time_series_file).to_csv(
-            destination_dir / "time-series.csv",
-            index=False,
-        )
+        time_series = pd.read_parquet(time_series_file)
     else:
-        shutil.copy2(time_series_file, destination_dir / "time-series.csv")
+        # Read CSV values as text to preserve location codes and other fields.
+        time_series = pd.read_csv(time_series_file, dtype=str, keep_default_na=False)
 
-    logger.info(f"Success ✅")
+    latest = _latest_ground_truth(time_series)
+    with TemporaryDirectory(dir=destination_dir) as temporary:
+        temporary_path = Path(temporary) / "time-series.csv"
+        latest.to_csv(temporary_path, index=False)
+        temporary_path.replace(destination_dir / "time-series.csv")
+
+    # Remove any duplicate left by a previous build after writing the CSV.
+    (destination_dir / "time-series.parquet").unlink(missing_ok=True)
+
+    logger.info(
+        "Exported %d latest observations from %d rows.", len(latest), len(time_series)
+    )

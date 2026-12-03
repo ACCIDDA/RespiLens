@@ -49,8 +49,14 @@ import {
   transformValueForScale,
 } from "../../utils/scaleUtils";
 import { getVisiblePredictions } from "../../utils/forecastPredictions";
+import { extendSliderRangeForHistoricalSeasons } from "../../utils/forecastSeasons";
 import { copyRange, getRelayoutXRange } from "../../utils/plotRange";
 import ChartCaption from "../ChartCaption";
+import {
+  fetchPendingForecasts,
+  getPendingModels,
+  mergePendingForecasts,
+} from "../../utils/pendingForecasts";
 import { buildPeakForecastTraces } from "../../utils/peakForecastTraces";
 
 const METRO_STATE_MAP = {
@@ -344,12 +350,16 @@ export const MetroPlotCard = ({
       : null,
   });
 
-  const sampleTraces = useMemo(() => {
-    if (!showSampleTrajectories || !sampleTrajectories) return [];
+  const showSampleModelLegend = showLegend && !isSmall && !hasForecastTraces;
+  const { sampleTraces, sampleLegendTraces } = useMemo(() => {
+    if (!showSampleTrajectories || !sampleTrajectories) {
+      return { sampleTraces: [], sampleLegendTraces: [] };
+    }
+    const legendColors = new Map();
     const traces = selectedDates.flatMap((date) =>
       selectedModels.flatMap((model) => {
         const group = sampleTrajectories[date]?.[selectedTarget]?.[model];
-        if (!group) return [];
+        if (!group?.samples.length) return [];
 
         const visibleDates = new Set(
           getVisiblePredictions(
@@ -367,6 +377,7 @@ export const MetroPlotCard = ({
           ? modelColorFn(model)
           : getModelStyle(model, { shownModels: selectedModels, colorSeed })
               .color;
+        if (showSampleModelLegend) legendColors.set(model, color);
         const dates = indices.map((index) => group.dates[index]);
         return group.samples.map((sample) => {
           const values = indices.map((index) => sample[index]);
@@ -380,17 +391,31 @@ export const MetroPlotCard = ({
             marker: { color, size: 4 },
             opacity: 0.2,
             name: "Sample trajectories",
-            legendgroup: "sample-trajectories",
+            legendgroup: showSampleModelLegend ? model : "sample-trajectories",
             showlegend: false,
             hovertemplate: `${model} (${date})<br>%{x|%b %d}: %{customdata:.${valueDecimals}f}${valueSuffix}<extra></extra>`,
           };
         });
       }),
     );
-    if (traces.length) traces[0].showlegend = true;
-    return traces;
+    if (traces.length && !showSampleModelLegend) traces[0].showlegend = true;
+
+    // Use a solid legend swatch for each model's translucent trajectories.
+    const sampleLegendTraces = Array.from(legendColors, ([model, color]) => ({
+      type: "scatter",
+      mode: "lines",
+      x: [null],
+      y: [null],
+      name: model,
+      legendgroup: model,
+      line: { color, width: 2 },
+      showlegend: true,
+      hoverinfo: "skip",
+    }));
+    return { sampleTraces: traces, sampleLegendTraces };
   }, [
     showSampleTrajectories,
+    showSampleModelLegend,
     sampleTrajectories,
     colorSeed,
     modelColorFn,
@@ -471,11 +496,13 @@ export const MetroPlotCard = ({
     return [
       ...scaleTraces(sampleTraces),
       ...projectionsData,
+      ...sampleLegendTraces,
       ...scaleTraces(above),
     ];
   }, [
     projectionsData,
     sampleTraces,
+    sampleLegendTraces,
     peakTraces,
     extraTraces,
     manualScaleTransform,
@@ -505,7 +532,14 @@ export const MetroPlotCard = ({
     return calculateYRange(plotData, range);
   }, [plotData, xAxisRange, defRange, calculateYRange]);
 
-  const hasForecasts = hasForecastTraces || peakTraces.length > 0;
+  const hasForecasts =
+    hasForecastTraces || peakTraces.length > 0 || sampleTraces.length > 0;
+  const showNoForecastMessage =
+    !hasForecasts &&
+    !showMedian &&
+    !show50 &&
+    !show95 &&
+    !showSampleTrajectories;
   const base = getBaseChartLayout(colorScheme, { compact: isSmall });
   const isTransformedScale =
     normalizedChartScale === "sqrt" || normalizedChartScale === "log2";
@@ -525,7 +559,7 @@ export const MetroPlotCard = ({
         </Text>
       )}
 
-      {!hasForecasts && (
+      {showNoForecastMessage && (
         <Box
           style={{
             position: "absolute",
@@ -568,7 +602,12 @@ export const MetroPlotCard = ({
             rangeslider: {
               ...RANGESLIDER_STYLE,
               visible: !isSmall,
-              range: getRange(true),
+              range: isSmall
+                ? undefined
+                : extendSliderRangeForHistoricalSeasons(
+                    getRange(true),
+                    projectionsData,
+                  ),
             },
           },
           yaxis: {
@@ -597,7 +636,7 @@ export const MetroPlotCard = ({
         }}
         config={{ ...PLOT_CONFIG, staticPlot: isSmall }}
         onRelayout={(e) => {
-          const newRange = getRelayoutXRange(e, projectionsData);
+          const newRange = getRelayoutXRange(e, plotData);
           if (
             newRange &&
             JSON.stringify(xAxisRange) !== JSON.stringify(newRange)
@@ -712,6 +751,11 @@ const MetroCastView = ({
     );
   }, [forecasts, selectedDates, selectedTarget]);
 
+  const pendingModels = useMemo(
+    () => getPendingModels(forecasts, selectedDates, selectedTarget),
+    [forecasts, selectedDates, selectedTarget],
+  );
+
   const { data: childData, loading: loadingChildren } = useAsyncData(
     stateCode && metadata?.locations
       ? async () => {
@@ -720,12 +764,20 @@ const MetroCastView = ({
           );
           const entries = await Promise.all(
             cityList.map((city) =>
-              fetchJson(
-                getDataPath(
-                  `flumetrocast/${city.abbreviation}_flu_metrocast.json`,
+              Promise.all([
+                fetchJson(
+                  getDataPath(
+                    `flumetrocast/${city.abbreviation}_flu_metrocast.json`,
+                  ),
                 ),
-              ).then(
-                (json) => [city.abbreviation, json],
+                fetchPendingForecasts(
+                  `flumetrocast/pending/${city.abbreviation}_flu_metrocast.json`,
+                ),
+              ]).then(
+                ([json, pending]) => [
+                  city.abbreviation,
+                  mergePendingForecasts(json, pending),
+                ],
                 (e) => {
                   console.error(e);
                   return null;
@@ -778,6 +830,7 @@ const MetroCastView = ({
           setSelectedModels={setSelectedModels}
           colorSeed={colorSeed}
           activeModels={activeModels}
+          pendingModels={pendingModels}
           modelTags={modelTags}
           selectedDates={selectedDates}
           keyboardShortcut
@@ -814,6 +867,7 @@ const MetroCastView = ({
             intervalVisibility={intervalVisibility}
             showLegend={showLegend}
             showNowcasts={showNowcasts}
+            showSampleTrajectories={showSampleTrajectories}
             showOtherGroundTruthSeasons={showOtherGroundTruthSeasons}
             span={metrocastSpan}
             showLongTermQuantiles={showLongTermQuantiles}

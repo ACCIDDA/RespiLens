@@ -6,6 +6,7 @@ import {
   Anchor,
   Button,
   ActionIcon,
+  CloseButton,
   Badge,
   Box,
   Center,
@@ -22,6 +23,7 @@ import {
   Text,
   Title,
   Tooltip,
+  Transition,
   useMantineColorScheme,
 } from "@mantine/core";
 import {
@@ -29,6 +31,8 @@ import {
   IconAlertTriangle,
   IconChevronLeft,
   IconChevronRight,
+  IconCircleCheck,
+  IconClock,
   IconMail,
   IconMapPin,
 } from "@tabler/icons-react";
@@ -48,7 +52,14 @@ import {
   fetchNsspCountiesGeoJson,
   fetchNsspStatesGeoJson,
 } from "../../utils/nsspGeo";
-import { DistrictComparison, StateComparison } from "./SummaryComparison";
+import {
+  DistrictComparison,
+  Dot,
+  FOCUS_COLOR,
+  PEER_COLOR,
+  REFERENCE_COLOR,
+  StateComparison,
+} from "./SummaryComparison";
 import { getModelColor } from "../../config";
 import { STATE_OPTIONS, SUMMARY_STATES } from "./summaryStates";
 import { shiftDateStringByDays as shift } from "../../constants/chart";
@@ -351,7 +362,7 @@ const buildChart = ({
 };
 
 const PEAK_NOTE = (who) =>
-  ` The point${who.length > 1 ? "s" : ""} with error bars ${who.length > 1 ? "are" : "is"} ${who.join(" and ")} forecast${who.length > 1 ? "s" : ""} of this season's peak: how high it gets, and in which week.`;
+  ` The point${who.length > 1 ? "s" : ""} with error bars ${who.length > 1 ? "show" : "shows"} ${who.join(" and ")} forecast${who.length > 1 ? "s" : ""} of this season's peak: the median peak height (vertical position) in the median peak week (horizontal position). The bars show the uncertainty: vertical for how high the peak gets, horizontal for when it happens.`;
 
 // Flu: FluSight at state level, and MetroCast on the chart of the target it
 // forecasts (ED visits; hospital admissions in California), with the peak
@@ -689,21 +700,41 @@ const Section = ({ title, subtitle, sources, updated, children }) => (
   </Accordion.Item>
 );
 
+// Where every chart's window ends, as on the MetroCast page: a week past
+// MetroCast's last full-season forecast week for the date. Without
+// MetroCast, the same week of the season's end year.
+const seasonWindowEnd = (files, date) => {
+  let last = null;
+  files.forEach((file) =>
+    Object.values(file?.forecasts?.[date] || {}).forEach((models) =>
+      Object.values(models || {}).forEach((model) =>
+        Object.values(model?.predictions || {}).forEach((p) => {
+          if (p?.date && (!last || p.date > last)) last = p.date;
+        }),
+      ),
+    ),
+  );
+  if (last) return shift(last, 7);
+  const [year, month] = date.split("-").map(Number);
+  return `${month >= 8 ? year + 1 : year}-06-19`;
+};
+
 // A chart with its own zoom, back to the default window on a new date: a
-// few months before the date to a few weeks after, or `bounds`
-const SummaryPlot = ({ bounds, ...props }) => {
+// few months before the date to the end of the season (or `bounds`, if
+// later)
+const SummaryPlot = ({ bounds, seasonEnd, ...props }) => {
   const date = props.selectedDates[0];
   const firstDate = props.locationData.ground_truth?.dates?.[0];
   const [range, setRange] = useState(null);
   useEffect(() => setRange(null), [date]);
   const getDefaultRange = useCallback(
     (forRangeslider = false) => {
-      const after = shift(date, 7 * WEEKS_AFTER);
+      const after = seasonEnd ?? shift(date, 7 * WEEKS_AFTER);
       const end = bounds?.end > after ? bounds.end : after;
       if (forRangeslider) return [firstDate ?? shift(date, -365), end];
       return [bounds?.start ?? shift(date, -7 * WEEKS_BEFORE), end];
     },
-    [date, firstDate, bounds?.start, bounds?.end],
+    [date, firstDate, bounds?.start, bounds?.end, seasonEnd],
   );
   return (
     <MetroPlotCard
@@ -829,21 +860,38 @@ const DiseasePanel = ({
   return (
     <>
       {contents.length > 1 && (
-        <Group gap="xs" mb="sm" aria-label="Sections on this tab">
-          <Text size="sm" c="dimmed">
-            Jump to
+        <Group
+          gap={6}
+          mb="sm"
+          aria-label="Sections on this tab"
+          style={{ rowGap: 2 }}
+        >
+          <Text size="xs" c="dimmed">
+            Jump to:
           </Text>
-          {contents.map((c) => (
-            <Button
-              key={c.title}
-              size="compact-sm"
-              variant={c.highlight ? "filled" : "light"}
-              color={c.highlight ? undefined : "gray"}
-              leftSection={c.highlight && <IconMapPin size={14} />}
-              onClick={() => jumpTo(c.title)}
-            >
-              {c.label}
-            </Button>
+          {contents.map((c, i) => (
+            <Fragment key={c.title}>
+              {i > 0 && (
+                <Text size="xs" c="dimmed" aria-hidden>
+                  ·
+                </Text>
+              )}
+              <Anchor
+                component="button"
+                size="xs"
+                fw={c.highlight ? 600 : 400}
+                c={c.highlight ? undefined : "dimmed"}
+                onClick={() => jumpTo(c.title)}
+              >
+                {c.highlight && (
+                  <IconMapPin
+                    size={12}
+                    style={{ verticalAlign: "-1px", marginRight: 2 }}
+                  />
+                )}
+                {c.label}
+              </Anchor>
+            </Fragment>
           ))}
         </Group>
       )}
@@ -857,7 +905,15 @@ const DiseasePanel = ({
         {hasCompare && (
           <Section
             title={compareTitle}
-            subtitle={`${compare.stateName} among all states, and the United States as a whole (dashed): the latest reported week, and the hub ensemble's forecast for each of the 2 to 4 weeks after it. Hospital admissions are per 100,000 people.`}
+            subtitle={
+              <>
+                {compare.stateName} (<Dot color={FOCUS_COLOR} />) among all
+                states (<Dot color={PEER_COLOR} />) and the United States as a
+                whole (<Dot color={REFERENCE_COLOR} />
+                ): the latest reported week, and the hub ensemble&apos;s
+                forecast for each of the 2 to 4 weeks after it.
+              </>
+            }
             sources={[section.source]}
             updated={updated}
           >
@@ -950,61 +1006,214 @@ const ExternalLink = ({ href, children }) => (
   </Anchor>
 );
 
-// At the end of the page: where it all comes from, and a way to tell us
-// what would make it more useful
-const FeedbackBox = ({ stateName }) => (
-  <Paper withBorder radius="md" p="lg">
-    <Stack gap="sm">
-      <Title order={3}>Help improve this summary</Title>
-      <Text size="sm">
-        RespiLens provides this page as a visualization on top of an important
-        collective effort: the{" "}
-        <ExternalLink href="https://github.com/cdcepi/FluSight-forecast-hub">
-          FluSight
-        </ExternalLink>
-        ,{" "}
-        <ExternalLink href="https://reichlab.io/metrocast-dashboard/">
-          Flu MetroCast
-        </ExternalLink>
-        ,{" "}
-        <ExternalLink href="https://github.com/CDCgov/covid19-forecast-hub">
-          COVID-19
-        </ExternalLink>{" "}
-        and{" "}
-        <ExternalLink href="https://github.com/CDCgov/rsv-forecast-hub">
-          RSV
-        </ExternalLink>{" "}
-        Forecast Hubs, the modeling teams who submit their forecasts to them
-        every week, and the surveillance data from CDC&apos;s{" "}
-        <ExternalLink href="https://data.cdc.gov/Public-Health-Surveillance/Weekly-Hospital-Respiratory-Data-HRD-Metrics-by-Ju/ua7e-t2fy/about_data">
-          NHSN
-        </ExternalLink>{" "}
-        and{" "}
-        <ExternalLink href="https://www.cdc.gov/nssp/index.html">
-          NSSP
-        </ExternalLink>
-        .
-      </Text>
-      <Text size="sm">
-        This page is new, and we are looking for ways to make it more useful.
-        What do you need that is not there? What would you change? Please send
-        us even very short feedback using the button below.
-      </Text>
-      <Group>
-        <Button
-          component="a"
-          href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
-            `RespiLens state summary feedback (${stateName})`,
-          )}`}
-          variant="light"
-          leftSection={<IconMail size={16} />}
-        >
-          Send us your ideas
-        </Button>
-      </Group>
-    </Stack>
-  </Paper>
+// At the end of the page: where it all comes from
+const Credits = () => (
+  <Text size="xs" c="dimmed" lh={1.6}>
+    RespiLens provides this page as a visualization on top of an important
+    collective effort: the{" "}
+    <ExternalLink href="https://github.com/cdcepi/FluSight-forecast-hub">
+      FluSight
+    </ExternalLink>
+    ,{" "}
+    <ExternalLink href="https://reichlab.io/metrocast-dashboard/">
+      Flu MetroCast
+    </ExternalLink>
+    ,{" "}
+    <ExternalLink href="https://github.com/CDCgov/covid19-forecast-hub">
+      COVID-19
+    </ExternalLink>{" "}
+    and{" "}
+    <ExternalLink href="https://github.com/CDCgov/rsv-forecast-hub">
+      RSV
+    </ExternalLink>{" "}
+    Forecast Hubs, the modeling teams who submit their forecasts to them every
+    week, and the surveillance data from CDC&apos;s{" "}
+    <ExternalLink href="https://data.cdc.gov/Public-Health-Surveillance/Weekly-Hospital-Respiratory-Data-HRD-Metrics-by-Ju/ua7e-t2fy/about_data">
+      NHSN
+    </ExternalLink>{" "}
+    and{" "}
+    <ExternalLink href="https://www.cdc.gov/nssp/index.html">NSSP</ExternalLink>
+    .
+  </Text>
 );
+
+const FEEDBACK_DISMISSED = "summary-feedback-dismissed";
+const readDismissed = () => {
+  try {
+    return sessionStorage.getItem(FEEDBACK_DISMISSED) === "true";
+  } catch {
+    return false;
+  }
+};
+
+// A request for feedback, in the bottom corner once the reader has scrolled
+// a fair way down; closed, it stays closed for the browser session
+const FeedbackToast = ({ stateName }) => {
+  const [dismissed, setDismissed] = useState(readDismissed);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (dismissed || scrolled) return undefined;
+    const onScroll = () => {
+      if (window.scrollY > Math.max(600, window.innerHeight * 0.8))
+        setScrolled(true);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [dismissed, scrolled]);
+  const dismiss = () => {
+    try {
+      sessionStorage.setItem(FEEDBACK_DISMISSED, "true");
+    } catch {
+      // Private windows: closed for this page only
+    }
+    setDismissed(true);
+  };
+  return (
+    <Transition mounted={scrolled && !dismissed} transition="slide-up">
+      {(styles) => (
+        <Paper
+          withBorder
+          shadow="lg"
+          radius="md"
+          p="md"
+          role="dialog"
+          aria-label="Feedback on this summary"
+          style={{
+            ...styles,
+            position: "fixed",
+            right: 16,
+            bottom: 16,
+            width: "min(340px, calc(100vw - 32px))",
+            zIndex: 300,
+          }}
+        >
+          <Group justify="space-between" align="flex-start" wrap="nowrap">
+            <Text fw={700} size="sm">
+              Help us improve this summary
+            </Text>
+            <CloseButton
+              size="sm"
+              onClick={dismiss}
+              aria-label="Close the feedback request"
+            />
+          </Group>
+          <Text size="sm" mt={4}>
+            This page is new. What is missing, or what would you change? Even a
+            one-line reply helps.
+          </Text>
+          <Button
+            component="a"
+            href={`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
+              `RespiLens state summary feedback (${stateName})`,
+            )}`}
+            variant="light"
+            size="xs"
+            mt="sm"
+            leftSection={<IconMail size={14} />}
+          >
+            Send us your ideas
+          </Button>
+        </Paper>
+      )}
+    </Transition>
+  );
+};
+
+// Which of the state's ensembles are in for a date: FluSight, MetroCast
+// (where it covers the state), and the COVID-19 and RSV hubs (where they
+// cover it). Each counts once whatever its targets.
+const ensembleStatus = (data, date) => {
+  const has = (file, models) =>
+    Object.values(file?.forecasts?.[date] || {}).some((targets) =>
+      models.some((m) => targets?.[m]),
+    );
+  return [
+    data.flusight && {
+      name: "FluSight ensemble",
+      ok: has(data.flusight, [FLUSIGHT]),
+    },
+    data.metrocast && {
+      name: "MetroCast ensemble",
+      ok: has(data.metrocast, Object.values(METROCAST_ENSEMBLES).flat()),
+    },
+    ...OTHER_HUBS.map(
+      (hub) =>
+        data.hubs[hub.key] && {
+          name: `${hub.label} Hub ensemble`,
+          ok: has(data.hubs[hub.key], [hub.ensemble]),
+        },
+    ),
+  ].filter(Boolean);
+};
+
+// Green when every ensemble is in, orange when some are missing, red when
+// none are; hovering lists each one. A missing one on the latest date is
+// most likely still to come.
+const EnsembleStatus = ({ status, latest }) => {
+  const done = status.filter((e) => e.ok).length;
+  const color = done === status.length ? "green" : done > 0 ? "orange" : "red";
+  return (
+    <Tooltip
+      multiline
+      withArrow
+      position="bottom-start"
+      // Narrower than the screen on phones
+      style={{ width: "min(330px, calc(100vw - 32px))" }}
+      events={{ hover: true, focus: true, touch: true }}
+      label={
+        <Stack gap={6} py={2}>
+          {status.map((e) => (
+            <Group key={e.name} gap={6} wrap="nowrap" align="flex-start">
+              {e.ok ? (
+                <IconCircleCheck
+                  size={16}
+                  color="var(--mantine-color-green-4)"
+                  style={{ flexShrink: 0, marginTop: 2 }}
+                />
+              ) : (
+                <IconClock
+                  size={16}
+                  color="var(--mantine-color-orange-4)"
+                  style={{ flexShrink: 0, marginTop: 2 }}
+                />
+              )}
+              <Text size="xs" inherit>
+                {e.ok
+                  ? `${e.name}: generated.`
+                  : latest
+                    ? `${e.name}: not generated yet. RespiLens will update automatically once it is.`
+                    : `${e.name}: not generated for this date.`}
+              </Text>
+            </Group>
+          ))}
+          <Text size="xs" inherit opacity={0.75}>
+            In general, all ensembles are published by 1 PM ET on Thursday.
+          </Text>
+        </Stack>
+      }
+    >
+      <Badge
+        variant="light"
+        color={color}
+        tabIndex={0}
+        style={{ cursor: "help" }}
+        leftSection={
+          <Box
+            w={8}
+            h={8}
+            style={{
+              borderRadius: "50%",
+              background: `var(--mantine-color-${color}-6)`,
+            }}
+          />
+        }
+      >
+        {`Ensembles generated: ${done} of ${status.length}`}
+      </Badge>
+    </Tooltip>
+  );
+};
 
 const StateSummaryPage = () => {
   const { location, date } = useParams();
@@ -1144,6 +1353,23 @@ const StateSummaryPage = () => {
     [data, selectedDate, stateCode, intervalVisibility],
   );
 
+  const status = useMemo(
+    () => (data && selectedDate ? ensembleStatus(data, selectedDate) : null),
+    [data, selectedDate],
+  );
+
+  // Every chart on the page ends with the season, as on the MetroCast page
+  const seasonEnd = useMemo(
+    () =>
+      data && selectedDate
+        ? seasonWindowEnd(
+            [data.metrocast, ...data.subLocations.map((l) => l.data)],
+            selectedDate,
+          )
+        : null,
+    [data, selectedDate],
+  );
+
   if (!config) {
     return (
       <NotFoundPage
@@ -1166,6 +1392,7 @@ const StateSummaryPage = () => {
     showLongTermQuantiles: showSeasonQuantiles,
     showSampleTrajectories: showSamples,
     groundTruthLabel: "Reported",
+    seasonEnd,
     modelColorFn: colorOf,
   };
   const title = `${config.name} State Summary`;
@@ -1177,7 +1404,7 @@ const StateSummaryPage = () => {
         description={`Flu, COVID-19 and RSV forecast summary for ${config.name}: ED visits, hospital admissions, peak and sub-state forecasts.`}
         canonicalPath={`/summary/${stateCode}`}
       />
-      <Container size="xl" pt="md" pb="xl">
+      <Container size="lg" pt="md" pb="xl">
         <Stack gap="xl">
           <Group justify="space-between" align="flex-end" wrap="wrap">
             <div>
@@ -1186,6 +1413,12 @@ const StateSummaryPage = () => {
                 <Badge variant="filled" color="red">
                   Beta
                 </Badge>
+                {status?.length > 0 && (
+                  <EnsembleStatus
+                    status={status}
+                    latest={selectedDate === latestDate}
+                  />
+                )}
               </Group>
               <Text c="dimmed">
                 Ensemble forecasts from FluSight
@@ -1267,9 +1500,20 @@ const StateSummaryPage = () => {
 
           <Alert
             variant="light"
-            color="orange"
+            color="red"
             icon={<IconAlertTriangle size={18} />}
             py="xs"
+            // Red throughout, not only the icon as the theme's alerts are
+            styles={{
+              root: {
+                background: "var(--mantine-color-red-light)",
+                borderColor: "var(--mantine-color-red-outline)",
+              },
+              message: {
+                color: "var(--mantine-color-red-light-color)",
+                fontWeight: 500,
+              },
+            }}
           >
             {FORECAST_NOTE}
           </Alert>
@@ -1325,7 +1569,8 @@ const StateSummaryPage = () => {
             </Tabs>
           )}
 
-          {sections && <FeedbackBox stateName={config.name} />}
+          {sections && <Credits />}
+          {sections && <FeedbackToast stateName={config.name} />}
         </Stack>
       </Container>
     </>

@@ -15,6 +15,7 @@ import FrontPage, {
   FrontPageAnnouncements,
   FluSightStartAnnouncement,
   MetroCastStartAnnouncement,
+  StateSummaryAnnouncement,
 } from "./FrontPage";
 import { useClipboard } from "@mantine/hooks";
 import Seo from "./Seo";
@@ -152,6 +153,7 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
           description={`View ${currentDataset?.fullName || "respiratory disease forecasts"} in RespiLens with model projections, observed trends, and state-level respiratory disease activity.`}
         />
       )}
+      <StateSummaryAnnouncement />
       {currentDataset?.shortName === "flu" && <FluSightStartAnnouncement />}
       {currentDataset?.shortName === "metrocast" && (
         <MetroCastStartAnnouncement />

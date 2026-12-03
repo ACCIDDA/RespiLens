@@ -1,66 +1,69 @@
 name: Build and Deploy Site
 
+# Each run compares what the live site was built from with where every source is now
+# (the hubs' latest commits, the CDC datasets' update times, the hubs' open PRs, this
+# repository's code; see scripts/plan_build.py). It rebuilds only what changed, takes
+# the rest from the live site, and stops in seconds when nothing did. Once a night,
+# and when the data scripts change, it rebuilds everything from scratch.
+
 on:
   schedule:
-    # 1. Daily Full Build (Monday-Sunday) at 8 AM UTC (4 AM ET)
-    - cron: '0 8 * * *'
-    # 2. Hourly Wednesday and Thursday Full Build (every Wednesday)
-    - cron: '0 * * * 3,4'  # Runs at the start of every hour (minute 0) on Wednesdays and Thursdays (days 3, 4)
+    # Nightly rebuild from scratch (2-3 AM ET)
+    - cron: '7 7 * * *'
+    # Every 15 minutes while teams submit (Tue-Thu)
+    - cron: '*/15 * * * 2,3,4'
+    # Hourly the rest of the week
+    - cron: '22 * * * 0,1,5,6'
   workflow_dispatch:
+    inputs:
+      full:
+        description: Rebuild everything from scratch
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   pages: write
   id-token: write
+  actions: read
+
+concurrency:
+  group: build-deploy
+  cancel-in-progress: false
 
 jobs:
-  process-data:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      # Keep access to the build's analytics secret if it is environment-scoped.
+      deployment: false
+    outputs:
+      deploy: ${{ steps.plan.outputs.deploy }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DATA: ${{ github.workspace }}/app/public/processed_data
     steps:
     - name: Checkout visualization repository
       uses: actions/checkout@v4
       with:
         fetch-depth: 0
 
-    - name: Clone Forecast Hubs
+    - name: Plan what to rebuild
+      id: plan
       run: |
-        # Shallow clones in parallel: only the current hub contents are needed, not history
-        git clone --depth 1 https://github.com/cdcepi/FluSight-forecast-hub.git &
-        git clone --depth 1 https://github.com/CDCgov/rsv-forecast-hub.git &
-        git clone --depth 1 https://github.com/CDCgov/covid19-forecast-hub.git &
-        git clone --depth 1 https://github.com/reichlab/flu-metrocast.git &
-        for job in $(jobs -p); do wait "$job"; done
-        echo "Forecast hubs cloned successfully."
+        python3 scripts/plan_build.py --state build-state.json \
+          --full "${{ github.event.schedule == '7 7 * * *' || inputs.full == true }}"
 
     - name: Set up Python
+      if: steps.plan.outputs.deploy == 'true'
       uses: actions/setup-python@v4
       with:
         python-version: '3.11'
-        
-    - name: Assign colors to new models
-      run: |
-        python scripts/assign_model_colors.py \
-          --flusight-hub-path FluSight-forecast-hub \
-          --rsv-hub-path rsv-forecast-hub \
-          --covid-hub-path covid19-forecast-hub \
-          --flu-metrocast-hub-path flu-metrocast
-
-    # The file has to outlive this run: a color is only permanent once committed.
-    # A failed push isn't worth losing the deploy, and the next run tries again.
-    - name: Commit new model colors
-      run: |
-        git add app/src/theme/modelColors.json
-        if git diff --cached --quiet; then
-          echo "No new model colors."
-        else
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "assign colors to new models"
-          git pull --rebase origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" \
-            || echo "::warning::Could not push new model colors; new models use a name-based color until the next run."
-        fi
 
     - name: Cache Python dependencies
+      if: steps.plan.outputs.deploy == 'true'
       uses: actions/cache@v4
       with:
         path: ~/.cache/pip
@@ -69,85 +72,149 @@ jobs:
           ${{ runner.os }}-pip-
 
     - name: Install Python dependencies
+      if: steps.plan.outputs.deploy == 'true'
       run: |
         python -m pip install --upgrade pip
         pip install pandas numpy pyarrow tqdm requests hubdata jsonschema
 
-    - name: Process All Datasets (Hubs + NHSN)
+    # Hubs being rebuilt whole; the others only for what colors, the snapshot and
+    # the PR forecasts read (their config, target data, locations and metadata)
+    - name: Clone Forecast Hubs
+      if: steps.plan.outputs.deploy == 'true'
       run: |
-        mkdir -p app/public/processed_data
-        python scripts/process_RespiLens_data.py \
-          --output-path $GITHUB_WORKSPACE/app/public/processed_data \
-          --flusight-hub-path $GITHUB_WORKSPACE/FluSight-forecast-hub \
-          --rsv-hub-path $GITHUB_WORKSPACE/rsv-forecast-hub \
-          --covid-hub-path $GITHUB_WORKSPACE/covid19-forecast-hub \
-          --flu-metrocast-hub-path $GITHUB_WORKSPACE/flu-metrocast \
-          --NHSN \
-          --NSSP
+        for repo in ${{ steps.plan.outputs.clone_whole }}; do
+          git clone --quiet --depth 1 "https://github.com/$repo.git" &
+        done
+        for repo in ${{ steps.plan.outputs.clone_light }}; do
+          ( git clone --quiet --depth 1 --filter=blob:none --sparse "https://github.com/$repo.git" \
+            && git -C "${repo#*/}" sparse-checkout set hub-config target-data auxiliary-data model-metadata ) &
+        done
+        for job in $(jobs -p); do wait "$job" || exit 1; done
+
+    - name: Take the live site's data
+      if: steps.plan.outputs.deploy == 'true' && steps.plan.outputs.base_run != ''
+      run: |
+        gh run download "${{ steps.plan.outputs.base_run }}" --name github-pages --dir base
+        mkdir site
+        tar -xf base/artifact.tar -C site
+        rm -rf base
+        mkdir -p "$(dirname "$DATA")"
+        cp -r site/processed_data "$DATA"
+        for dir in ${{ steps.plan.outputs.stale_dirs }}; do rm -rf "${DATA:?}/${dir:?}"; done
+
+    - name: Assign colors to new models
+      if: steps.plan.outputs.deploy == 'true' && steps.plan.outputs.clone_whole != ''
+      run: |
+        python scripts/assign_model_colors.py \
+          --flusight-hub-path "$GITHUB_WORKSPACE/FluSight-forecast-hub" \
+          --rsv-hub-path "$GITHUB_WORKSPACE/rsv-forecast-hub" \
+          --covid-hub-path "$GITHUB_WORKSPACE/covid19-forecast-hub" \
+          --flu-metrocast-hub-path "$GITHUB_WORKSPACE/flu-metrocast"
+
+    # The file has to outlive this run: a color is only permanent once committed.
+    # A failed push isn't worth losing the deploy, and the next run tries again.
+    - name: Commit new model colors
+      id: colors
+      if: steps.plan.outputs.deploy == 'true' && steps.plan.outputs.clone_whole != ''
+      run: |
+        git add app/src/theme/modelColors.json
+        if git diff --cached --quiet; then
+          echo "No new model colors."
+        else
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "assign colors to new models"
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+          git pull --rebase origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" \
+            || echo "::warning::Could not push new model colors; new models use a name-based color until the next run."
+        fi
+
+    - name: Process the datasets that changed
+      if: steps.plan.outputs.deploy == 'true' && steps.plan.outputs.process_args != ''
+      run: |
+        mkdir -p "$DATA"
+        python scripts/process_RespiLens_data.py --output-path "$DATA" ${{ steps.plan.outputs.process_args }}
 
     # One small all-locations file for the state summary's comparisons
     - name: Build state summary snapshot
+      if: steps.plan.outputs.deploy == 'true' && steps.plan.outputs.rebuild != ''
       run: |
         python scripts/build_summary_snapshot.py \
-          --data-path $GITHUB_WORKSPACE/app/public/processed_data \
-          --flu-metrocast-hub-path $GITHUB_WORKSPACE/flu-metrocast
+          --data-path "$DATA" \
+          --flu-metrocast-hub-path "$GITHUB_WORKSPACE/flu-metrocast"
 
-    - name: Upload all processed data as a single artifact
-      uses: actions/upload-artifact@v4
+    # Forecasts in open hub PRs that passed validation, shown as pending.
+    # Kept apart in <dataset>/pending/: if this fails, the site just has none.
+    - name: Add forecasts from open hub PRs
+      if: steps.plan.outputs.deploy == 'true'
+      continue-on-error: true
+      timeout-minutes: 10
+      run: |
+        python scripts/fetch_pending_prs.py \
+          --output-path "$DATA" \
+          --flusight-hub-path "$GITHUB_WORKSPACE/FluSight-forecast-hub" \
+          --rsv-hub-path "$GITHUB_WORKSPACE/rsv-forecast-hub" \
+          --covid-hub-path "$GITHUB_WORKSPACE/covid19-forecast-hub" \
+          --flu-metrocast-hub-path "$GITHUB_WORKSPACE/flu-metrocast"
+
+    - name: Setup Node.js
+      if: steps.plan.outputs.deploy == 'true' && (steps.plan.outputs.website == 'true' || steps.colors.outputs.committed == 'true')
+      uses: actions/setup-node@v4
       with:
-        name: processed-data
-        path: app/public/processed_data/
-        if-no-files-found: error
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: 'app/package-lock.json'
+
+    - name: Build website
+      if: steps.plan.outputs.deploy == 'true' && (steps.plan.outputs.website == 'true' || steps.colors.outputs.committed == 'true')
+      working-directory: ./app
+      env:
+        VITE_GA_MEASUREMENT_ID: ${{ secrets.VITE_GA_MEASUREMENT_ID }}
+      run: |
+        npm ci
+        if [ "${{ github.repository }}" = "ACCIDDA/RespiLens-staging" ]; then
+          npm run build:staging
+        else
+          npm run build
+        fi
+        # SPA routing
+        cp dist/index.html dist/404.html
+
+    # The app didn't change: the live site with the new data
+    - name: Reuse the live website
+      if: steps.plan.outputs.deploy == 'true' && steps.plan.outputs.website != 'true' && steps.colors.outputs.committed != 'true'
+      run: |
+        rm -rf site/processed_data
+        cp -r "$DATA" site/processed_data
+        mv site app/dist
+
+    - name: Upload Pages artifact
+      if: steps.plan.outputs.deploy == 'true'
+      uses: actions/upload-pages-artifact@v3
+      with:
+        path: ./app/dist
+        # Later runs take their unchanged data from it
         retention-days: 7
 
-  build:
-    needs: [process-data]
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      # Keep access to the build's analytics secret if it is environment-scoped.
-      deployment: false
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          # Latest commit, to include the model colors the previous job pushed
-          ref: ${{ github.ref_name }}
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '18'
-          cache: 'npm'
-          cache-dependency-path: 'app/package-lock.json'
-      - name: Download all processed data
-        uses: actions/download-artifact@v4
-        with:
-          name: processed-data
-          path: app/public/processed_data
-      - name: Install dependencies
-        working-directory: ./app
-        run: npm ci
-      - name: Build website
-        working-directory: ./app
-        env:
-          VITE_GA_MEASUREMENT_ID: ${{ secrets.VITE_GA_MEASUREMENT_ID }}
-        run: |
-          if [ "${{ github.repository }}" = "ACCIDDA/RespiLens-staging" ]; then
-            npm run build:staging
-          else
-            npm run build
-          fi
-      - name: Copy index.html to 404.html for SPA routing
-        working-directory: ./app
-        run: cp dist/index.html dist/404.html
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./app/dist
+    # What this site was built from, for the next run to compare with
+    - name: Record the build state
+      if: steps.plan.outputs.deploy == 'true'
+      run: |
+        jq --arg app "$(git rev-parse HEAD:app)" '.code.app = $app' build-state.json > state.tmp
+        mv state.tmp build-state.json
+
+    - name: Upload the build state
+      if: steps.plan.outputs.deploy == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: build-state
+        path: build-state.json
+        retention-days: 7
 
   # Start deployment in a separate job so the uploaded artifact has time to become visible.
   deploy:
     needs: [build]
+    if: needs.build.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

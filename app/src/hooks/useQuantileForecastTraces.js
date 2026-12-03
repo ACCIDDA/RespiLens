@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { getVisiblePredictions } from "../utils/forecastPredictions";
 import { getModelStyle } from "../config/datasets";
+import { describePending } from "../utils/pendingForecasts";
 import { calculateRelativeWIS, calculateWIS } from "../utils/forecastleScoring";
 import { buildHistoricalGroundTruthTraces } from "../utils/forecastSeasons";
 
@@ -31,8 +32,12 @@ const buildDefaultModelHoverText = ({
   formattedRelativeWis,
   valueSuffix,
   showMedian,
+  pending = null,
 }) => {
   const rows = [`<b>${model}</b><br>Date: ${pointDate}<br>`];
+  if (pending) {
+    rows.push(`<i>${describePending(pending)}</i><br>`);
+  }
 
   if (showMedian && formattedMedian !== null) {
     rows.push(`Median: <b>${formattedMedian}${valueSuffix}</b><br>`);
@@ -374,6 +379,7 @@ const useQuantileForecastTraces = ({
                 issuedDate: date,
                 formattedRelativeWis,
                 valueSuffix,
+                pending: forecast.pending,
               })
             : buildDefaultModelHoverText({
                 model,
@@ -384,6 +390,7 @@ const useQuantileForecastTraces = ({
                 formattedRelativeWis,
                 valueSuffix,
                 showMedian,
+                pending: forecast.pending,
               });
 
           if (resolvedMedian !== null) {
@@ -403,7 +410,14 @@ const useQuantileForecastTraces = ({
         const modelColor = modelColorFn
           ? modelColorFn(model)
           : modelStyle.color;
-        const modelDash = modelStyle.dashed ? "dash" : "solid";
+        // From an open hub PR: dotted, and named so in the legend
+        const pending = forecast.pending || null;
+        const modelDash = pending
+          ? "dot"
+          : modelStyle.dashed
+            ? "dash"
+            : "solid";
+        const traceName = pending ? `${model} (PR #${pending.pr})` : model;
         const isFirstDate = dateIndex === 0;
 
         const traces = [];
@@ -435,7 +449,7 @@ const useQuantileForecastTraces = ({
           traces.push({
             x: forecastDates,
             y: medianValues,
-            name: model,
+            name: traceName,
             type: "scatter",
             mode: "lines+markers",
             line: { color: modelColor, width: modelLineWidth, dash: modelDash },
@@ -463,7 +477,7 @@ const useQuantileForecastTraces = ({
           traces.push({
             x: [null],
             y: [null],
-            name: model,
+            name: traceName,
             type: "scatter",
             mode: "lines",
             line: { color: modelColor, width: modelLineWidth, dash: modelDash },

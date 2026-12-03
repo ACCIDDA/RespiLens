@@ -27,12 +27,14 @@ import { useView } from "../hooks/useView";
 import { useChartReset } from "../hooks/useChartReset";
 import { getOfficialModels } from "../utils/forecastleScoring";
 import {
+  extendSliderRangeForHistoricalSeasons,
   getEarliestGroundTruthSeasonStartDate,
   getSeasonDateRange,
   getSeasonStartYear,
 } from "../utils/forecastSeasons";
 import { copyRange, getRelayoutXRange } from "../utils/plotRange";
 import ChartCaption from "./ChartCaption";
+import { getPendingModels } from "../utils/pendingForecasts";
 
 const FORECAST_DATASET_KEYS_BY_VIEW = {
   fludetailed: "flusight",
@@ -54,6 +56,7 @@ const ForecastPlotView = ({
   requireTarget = true,
   activeModels: activeModelsOverride = null,
   extraTraces = null,
+  plotOverlay = null,
   layoutOverrides = null,
   groundTruthValueFormat = "%{y}",
 }) => {
@@ -211,6 +214,11 @@ const ForecastPlotView = ({
     return activeModelSet;
   }, [activeModelsOverride, forecasts, selectedDates, resolvedForecastTarget]);
 
+  const pendingModels = useMemo(
+    () => getPendingModels(forecasts, selectedDates, resolvedForecastTarget),
+    [forecasts, selectedDates, resolvedForecastTarget],
+  );
+
   const defaultRange = useMemo(() => getDefaultRange(), [getDefaultRange]);
 
   // Click the chart to add a forecast date, drag a date line to move it.
@@ -312,7 +320,13 @@ const ForecastPlotView = ({
       xaxis: {
         ...base.xaxis,
         domain: [0, 1],
-        rangeslider: { ...RANGESLIDER_STYLE, range: getDefaultRange(true) },
+        rangeslider: {
+          ...RANGESLIDER_STYLE,
+          range: extendSliderRangeForHistoricalSeasons(
+            getDefaultRange(true),
+            projectionsData,
+          ),
+        },
         rangeselector: getRangeSelector(colorScheme),
         range: copyRange(xAxisRange || defaultRange),
       },
@@ -347,6 +361,7 @@ const ForecastPlotView = ({
     yAxisRange,
     xAxisRange,
     getDefaultRange,
+    projectionsData,
     layoutOverrides,
     normalizedChartScale,
     rawYRange,
@@ -406,6 +421,7 @@ const ForecastPlotView = ({
           config={PLOT_CONFIG}
           onRelayout={(figure) => handlePlotUpdate(figure)}
         />
+        {plotOverlay}
       </div>
       <Stack gap={2}>
         <ChartCaption forecastNote />
@@ -414,6 +430,7 @@ const ForecastPlotView = ({
           selectedModels={selectedModels}
           setSelectedModels={setSelectedModels}
           activeModels={activeModels}
+          pendingModels={pendingModels}
           selectedDates={selectedDates}
           colorSeed={colorSeed}
           keyboardShortcut

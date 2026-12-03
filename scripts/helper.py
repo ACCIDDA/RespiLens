@@ -199,42 +199,125 @@ def samples_to_peaks(
     if samples.empty:
         return {}
     keys = ['model_id', 'reference_date', 'location', 'target']
-    samples = samples[keys + ['output_type_id', 'target_end_date', 'value']].copy()
-    for col in ('reference_date', 'target_end_date'):
-        samples[col] = pd.to_datetime(samples[col]).dt.strftime('%Y-%m-%d')
-    weeks_ahead = (pd.to_datetime(samples['target_end_date']) - pd.to_datetime(samples['reference_date'])).dt.days // 7
-    samples = samples[weeks_ahead.groupby([samples[k] for k in keys], observed=True).transform('max') > short_term_max_horizon]
-    if samples.empty:
-        return {}
+    # The text columns are turned into integer codes once (a forecast is one model, date,
+    # location and target), and dates into day numbers: every step below is then on arrays
+    forecast = samples.groupby(keys, observed=True).ngroup().to_numpy(dtype=float)
+    sample_id = pd.factorize(samples['output_type_id'])[0]
+    ref_day, ref_ok = _day_numbers(samples['reference_date'])
+    end_day, end_ok = _day_numbers(samples['target_end_date'])
+    rows = np.flatnonzero(~np.isnan(forecast) & (sample_id >= 0) & ref_ok & end_ok)
+    forecast = forecast[rows].astype(np.int64)
+    n_forecasts = int(forecast.max()) + 1 if len(rows) else 0
+    sample_id, ref_day, end_day = sample_id[rows], ref_day[rows], end_day[rows]
+    value = samples['value'].to_numpy(dtype=float)[rows]
+
+    # Long-term trajectories only
+    keep = _group_max((end_day - ref_day) // 7, forecast, n_forecasts)[forecast] > short_term_max_horizon
     # Whole sample seasons only
-    per_sample = samples.groupby(keys + ['output_type_id'], observed=True)['target_end_date'].transform('size')
-    samples = samples[per_sample == per_sample.groupby([samples[k] for k in keys], observed=True).transform('max')]
+    sample_key = forecast[keep] * (int(sample_id.max()) + 1) + sample_id[keep]
+    _, sample_index, sample_size = np.unique(sample_key, return_inverse=True, return_counts=True)
+    sample_size = sample_size[sample_index]
+    whole = sample_size == _group_max(sample_size, forecast[keep], n_forecasts)[forecast[keep]]
+    kept = np.flatnonzero(keep)[whole]
+    if not len(kept):
+        return {}
+    forecast, end_day, value, rows, ref_day = forecast[kept], end_day[kept], value[kept], rows[kept], ref_day[kept]
+    sample = sample_index[whole]
+
     # Each sample's first highest week
-    samples = samples.sort_values('target_end_date')
-    peaks_df = samples.loc[samples.groupby(keys + ['output_type_id'], sort=False, observed=True)['value'].idxmax()]
+    highest = np.full(sample.max() + 1, -np.inf)
+    np.maximum.at(highest, sample, value)
+    at_highest = np.flatnonzero(value == highest[sample])
+    peak_week = np.full(len(highest), np.iinfo(np.int64).max)
+    np.minimum.at(peak_week, sample[at_highest], end_day[at_highest])
+    at_peak = at_highest[end_day[at_highest] == peak_week[sample[at_highest]]]
+    firsts = at_peak[np.unique(sample[at_peak], return_index=True)[1]]
+    columns = samples[['model_id', 'location', 'target']].iloc[rows[firsts]]
+    peaks_df = pd.DataFrame({
+        'model_id': columns['model_id'].to_numpy(),
+        'reference_date': _iso_dates(ref_day[firsts]),
+        'location': columns['location'].to_numpy(),
+        'target': columns['target'].to_numpy(),
+        'target_end_date': _iso_dates(end_day[firsts]),
+        'value': value[firsts],
+    })
     if target_data is not None and not target_data.empty:
-        peaks_df = _with_observed_peaks(peaks_df, samples, target_data, keys)
+        # Each forecast's first week, in the forecasts' order
+        first_week = np.full(n_forecasts, np.iinfo(np.int64).max)
+        np.minimum.at(first_week, forecast, end_day)
+        present = np.flatnonzero(first_week < np.iinfo(np.int64).max)
+        _, first_row = np.unique(forecast, return_index=True)
+        columns = samples[['location', 'target']].iloc[rows[first_row]]
+        forecasts = pd.DataFrame({
+            'reference_date': _iso_dates(ref_day[first_row]),
+            'location': columns['location'].to_numpy(),
+            'target': columns['target'].to_numpy(),
+            'first_week': _iso_dates(first_week[present]),
+        }).drop_duplicates()
+        peaks_df = _with_observed_peaks(peaks_df, forecasts, target_data)
 
     peaks: dict = {}
-    for (model, reference_date, location, target), group in peaks_df.groupby(keys, observed=True):
+    columns, groups = grouped_columns(peaks_df, keys, keys + ['target_end_date', 'value'])
+    for start, end in groups:
+        model, reference_date, location, target = (columns[key][start] for key in keys)
         by_date = peaks.setdefault(str(location), {}).setdefault(reference_date, {})
-        sizes = group['value']
+        sizes = np.quantile(columns['value'][start:end], quantile_levels)
         by_date.setdefault(f"peak {target}", {})[str(model)] = {
             "type": "quantile",
             "predictions": {
                 "quantiles": list(quantile_levels),
-                "values": [round(float(sizes.quantile(level)), 4) for level in quantile_levels],
+                "values": [round(float(size), 4) for size in sizes],
             },
         }
-        weeks = group['target_end_date'].value_counts(normalize=True).sort_index()
+        weeks, counts = np.unique(np.asarray(columns['target_end_date'][start:end], dtype=object), return_counts=True)
         by_date.setdefault(f"peak week {target}", {})[str(model)] = {
             "type": "pmf",
             "predictions": {
-                "peak week": list(weeks.index),
-                "probabilities": [round(float(p), 4) for p in weeks.values],
+                "peak week": weeks.tolist(),
+                "probabilities": [round(float(p), 4) for p in counts / counts.sum()],
             },
         }
     return peaks
+
+
+def _day_numbers(dates: pd.Series) -> tuple[np.ndarray, np.ndarray]:
+    """Dates as day numbers (each distinct value converted once), and which are present."""
+    codes, uniques = pd.factorize(dates)
+    days = pd.to_datetime(pd.Series(uniques)).to_numpy("datetime64[D]")
+    present = codes >= 0
+    present[present] = ~np.isnat(days[codes[present]])
+    return np.where(present, days.astype(np.int64)[codes], 0), present
+
+
+def _iso_dates(days: np.ndarray) -> np.ndarray:
+    """Day numbers as YYYY-MM-DD text."""
+    return np.datetime_as_string(np.asarray(days, dtype=np.int64).astype("datetime64[D]")).astype(object)
+
+
+def _group_max(values: np.ndarray, groups: np.ndarray, n_groups: int) -> np.ndarray:
+    result = np.full(n_groups, np.iinfo(np.int64).min)
+    np.maximum.at(result, groups, values)
+    return result
+
+
+def group_slices(df: pd.DataFrame, keys: list) -> tuple[np.ndarray, list]:
+    """The groups `df.groupby(keys)` makes (keys sorted, rows with a missing key left out, each
+    group's rows in their order), without a DataFrame per group: the row positions in that
+    order, and the [start, end) of every group in them."""
+    codes = df.groupby(keys, observed=True).ngroup().to_numpy(dtype=float)
+    kept = np.flatnonzero(~np.isnan(codes) & (codes >= 0))
+    order = kept[np.argsort(codes[kept], kind="stable")]
+    codes = codes[order]
+    starts = np.flatnonzero(np.r_[True, codes[1:] != codes[:-1]]) if len(codes) else np.array([], dtype=int)
+    ends = np.r_[starts[1:], len(codes)]
+    return order, list(zip(starts.tolist(), ends.tolist()))
+
+
+def grouped_columns(df: pd.DataFrame, keys: list, columns: list) -> tuple[dict, list]:
+    """`group_slices`, with each of `columns` as a list in that order."""
+    order, groups = group_slices(df, keys)
+    rows = df.iloc[order]
+    return {column: rows[column].tolist() for column in columns}, groups
 
 
 def _observed_season_peaks(target_data: pd.DataFrame, forecasts: pd.DataFrame) -> pd.DataFrame:
@@ -268,11 +351,9 @@ def _observed_season_peaks(target_data: pd.DataFrame, forecasts: pd.DataFrame) -
     return pd.DataFrame(rows, columns=['reference_date', 'location', 'target', 'obs_week', 'obs_value'])
 
 
-def _with_observed_peaks(peaks_df: pd.DataFrame, samples: pd.DataFrame, target_data: pd.DataFrame,
-                         keys: list) -> pd.DataFrame:
-    """Each sample's peak over the whole season: its own, or the observed one if that is as high."""
-    forecasts = (samples.groupby(keys, observed=True)['target_end_date'].min().rename('first_week').reset_index()
-                 [['reference_date', 'location', 'target', 'first_week']].drop_duplicates())
+def _with_observed_peaks(peaks_df: pd.DataFrame, forecasts: pd.DataFrame, target_data: pd.DataFrame) -> pd.DataFrame:
+    """Each sample's peak over the whole season: its own, or the observed one if that is as high.
+    `forecasts` holds each forecast's reference_date, location, target and first_week."""
     observed = _observed_season_peaks(target_data, forecasts)
     if observed.empty:
         return peaks_df
@@ -384,7 +465,7 @@ def save_json_file(
         output_filename: str,
         file_contents: dict,
         overwrite: bool,
-        indent: int | None = 4,
+        indent: int | None = None,
 ) -> None:
     """
     Save an already-validated JSON to output_path/pathogen-ext/file_name.json.
