@@ -31,6 +31,8 @@ import {
   IconAlertTriangle,
   IconChevronLeft,
   IconChevronRight,
+  IconCircleCheck,
+  IconClock,
   IconMail,
   IconMapPin,
 } from "@tabler/icons-react";
@@ -1118,6 +1120,103 @@ const FeedbackToast = ({ stateName }) => {
   );
 };
 
+// Which of the state's ensembles are in for a date: FluSight, MetroCast
+// (where it covers the state), and the COVID-19 and RSV hubs (where they
+// cover it). Each counts once whatever its targets.
+const ensembleStatus = (data, date) => {
+  const has = (file, models) =>
+    Object.values(file?.forecasts?.[date] || {}).some((targets) =>
+      models.some((m) => targets?.[m]),
+    );
+  return [
+    data.flusight && {
+      name: "FluSight ensemble",
+      ok: has(data.flusight, [FLUSIGHT]),
+    },
+    data.metrocast && {
+      name: "MetroCast ensemble",
+      ok: has(data.metrocast, Object.values(METROCAST_ENSEMBLES).flat()),
+    },
+    ...OTHER_HUBS.map(
+      (hub) =>
+        data.hubs[hub.key] && {
+          name: `${hub.label} Hub ensemble`,
+          ok: has(data.hubs[hub.key], [hub.ensemble]),
+        },
+    ),
+  ].filter(Boolean);
+};
+
+// Green when every ensemble is in, orange when some are missing, red when
+// none are; hovering lists each one. A missing one on the latest date is
+// most likely still to come.
+const EnsembleStatus = ({ status, latest }) => {
+  const done = status.filter((e) => e.ok).length;
+  const color = done === status.length ? "green" : done > 0 ? "orange" : "red";
+  return (
+    <Tooltip
+      multiline
+      withArrow
+      position="bottom-start"
+      // Narrower than the screen on phones
+      style={{ width: "min(330px, calc(100vw - 32px))" }}
+      events={{ hover: true, focus: true, touch: true }}
+      label={
+        <Stack gap={6} py={2}>
+          {status.map((e) => (
+            <Group key={e.name} gap={6} wrap="nowrap" align="flex-start">
+              {e.ok ? (
+                <IconCircleCheck
+                  size={16}
+                  color="var(--mantine-color-green-4)"
+                  style={{ flexShrink: 0, marginTop: 2 }}
+                />
+              ) : (
+                <IconClock
+                  size={16}
+                  color="var(--mantine-color-orange-4)"
+                  style={{ flexShrink: 0, marginTop: 2 }}
+                />
+              )}
+              <Text size="xs" inherit>
+                {e.ok
+                  ? `${e.name}: generated.`
+                  : latest
+                    ? `${e.name}: not generated yet. RespiLens will update automatically once it is.`
+                    : `${e.name}: not generated for this date.`}
+              </Text>
+            </Group>
+          ))}
+          <Text size="xs" inherit opacity={0.75}>
+            In general, all ensembles are published by 1 PM ET on Thursday.
+          </Text>
+        </Stack>
+      }
+    >
+      <Badge
+        variant="light"
+        color={color}
+        tabIndex={0}
+        style={{ cursor: "help" }}
+        leftSection={
+          <Box
+            w={8}
+            h={8}
+            style={{
+              borderRadius: "50%",
+              background: `var(--mantine-color-${color}-6)`,
+            }}
+          />
+        }
+      >
+        {done === status.length
+          ? `All ${status.length} ensembles in`
+          : `${done} of ${status.length} ensembles in`}
+      </Badge>
+    </Tooltip>
+  );
+};
+
 const StateSummaryPage = () => {
   const { location, date } = useParams();
   const navigate = useNavigate();
@@ -1256,6 +1355,11 @@ const StateSummaryPage = () => {
     [data, selectedDate, stateCode, intervalVisibility],
   );
 
+  const status = useMemo(
+    () => (data && selectedDate ? ensembleStatus(data, selectedDate) : null),
+    [data, selectedDate],
+  );
+
   // Every chart on the page ends with the season, as on the MetroCast page
   const seasonEnd = useMemo(
     () =>
@@ -1311,6 +1415,12 @@ const StateSummaryPage = () => {
                 <Badge variant="filled" color="red">
                   Beta
                 </Badge>
+                {status?.length > 0 && (
+                  <EnsembleStatus
+                    status={status}
+                    latest={selectedDate === latestDate}
+                  />
+                )}
               </Group>
               <Text c="dimmed">
                 Ensemble forecasts from FluSight
