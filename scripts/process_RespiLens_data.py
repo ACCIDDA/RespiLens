@@ -188,7 +188,6 @@ def main():
                 output_filename=filename,
                 file_contents=contents,
                 overwrite=True,
-                indent=None if 'sample_trajectories' in contents else 4,
             )
         logger.info("Fetching documents for Forecast Checker...")
         forecastchecker_fetch(hub_path=args.flu_metrocast_hub_path, folder_name="flumetrocast", output_path=args.output_path)

@@ -186,7 +186,7 @@ def build_pending(hub_key: str, hub_path: Path, output_path: Path, merged_since:
             for pr in prs
         ],
     }
-    (destination / "index.json").write_text(json.dumps(summary, indent=2))
+    (destination / "index.json").write_text(json.dumps(summary, separators=(",", ":")))
     logger.info("%s: wrote %d location file(s) from %d PR(s)", hub_key, written, len(prs))
 
 
