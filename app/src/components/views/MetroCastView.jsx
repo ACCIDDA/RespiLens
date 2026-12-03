@@ -530,7 +530,11 @@ export const MetroPlotCard = ({
   const hasForecasts =
     hasForecastTraces || peakTraces.length > 0 || sampleTraces.length > 0;
   const showNoForecastMessage =
-    !hasForecasts && !showMedian && !show50 && !show95 && !showSampleTrajectories;
+    !hasForecasts &&
+    !showMedian &&
+    !show50 &&
+    !show95 &&
+    !showSampleTrajectories;
   const base = getBaseChartLayout(colorScheme, { compact: isSmall });
   const isTransformedScale =
     normalizedChartScale === "sqrt" || normalizedChartScale === "log2";
