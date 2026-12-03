@@ -698,21 +698,41 @@ const Section = ({ title, subtitle, sources, updated, children }) => (
   </Accordion.Item>
 );
 
+// Where every chart's window ends, as on the MetroCast page: a week past
+// MetroCast's last full-season forecast week for the date. Without
+// MetroCast, the same week of the season's end year.
+const seasonWindowEnd = (files, date) => {
+  let last = null;
+  files.forEach((file) =>
+    Object.values(file?.forecasts?.[date] || {}).forEach((models) =>
+      Object.values(models || {}).forEach((model) =>
+        Object.values(model?.predictions || {}).forEach((p) => {
+          if (p?.date && (!last || p.date > last)) last = p.date;
+        }),
+      ),
+    ),
+  );
+  if (last) return shift(last, 7);
+  const [year, month] = date.split("-").map(Number);
+  return `${month >= 8 ? year + 1 : year}-06-19`;
+};
+
 // A chart with its own zoom, back to the default window on a new date: a
-// few months before the date to a few weeks after, or `bounds`
-const SummaryPlot = ({ bounds, ...props }) => {
+// few months before the date to the end of the season (or `bounds`, if
+// later)
+const SummaryPlot = ({ bounds, seasonEnd, ...props }) => {
   const date = props.selectedDates[0];
   const firstDate = props.locationData.ground_truth?.dates?.[0];
   const [range, setRange] = useState(null);
   useEffect(() => setRange(null), [date]);
   const getDefaultRange = useCallback(
     (forRangeslider = false) => {
-      const after = shift(date, 7 * WEEKS_AFTER);
+      const after = seasonEnd ?? shift(date, 7 * WEEKS_AFTER);
       const end = bounds?.end > after ? bounds.end : after;
       if (forRangeslider) return [firstDate ?? shift(date, -365), end];
       return [bounds?.start ?? shift(date, -7 * WEEKS_BEFORE), end];
     },
-    [date, firstDate, bounds?.start, bounds?.end],
+    [date, firstDate, bounds?.start, bounds?.end, seasonEnd],
   );
   return (
     <MetroPlotCard
@@ -1236,6 +1256,18 @@ const StateSummaryPage = () => {
     [data, selectedDate, stateCode, intervalVisibility],
   );
 
+  // Every chart on the page ends with the season, as on the MetroCast page
+  const seasonEnd = useMemo(
+    () =>
+      data && selectedDate
+        ? seasonWindowEnd(
+            [data.metrocast, ...data.subLocations.map((l) => l.data)],
+            selectedDate,
+          )
+        : null,
+    [data, selectedDate],
+  );
+
   if (!config) {
     return (
       <NotFoundPage
@@ -1258,6 +1290,7 @@ const StateSummaryPage = () => {
     showLongTermQuantiles: showSeasonQuantiles,
     showSampleTrajectories: showSamples,
     groundTruthLabel: "Reported",
+    seasonEnd,
     modelColorFn: colorOf,
   };
   const title = `${config.name} State Summary`;
