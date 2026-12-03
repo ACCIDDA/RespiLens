@@ -9,7 +9,7 @@ import datetime
 
 import pandas as pd
 
-from helper import get_location_info
+from helper import get_location_info, grouped_columns
 
 
 logger = logging.getLogger(__name__)
@@ -226,104 +226,65 @@ class HubDataProcessorBase:
             - peak week inc flu hosp
         targets
         """
-        
         peaks: Dict[str, Any] = {}
-        peak_inc = peaks_df[peaks_df['target'] == 'peak inc flu hosp']
-        peak_week = peaks_df[peaks_df['target'] == 'peak week inc flu hosp']
-        peak_inc_gbo = peak_inc.groupby(['reference_date', 'model_id'])
-        peak_week_gbo = peak_week.groupby(["reference_date", "model_id"])
+        for target, kind, x_key, y_key in (
+            ("peak inc flu hosp", "quantile", "quantiles", "values"),
+            ("peak week inc flu hosp", "pmf", "peak week", "probabilities"),
+        ):
+            columns, groups = grouped_columns(
+                peaks_df[peaks_df["target"] == target], ["reference_date", "model_id"],
+                ["reference_date", "model_id", "output_type_id", "value"],
+            )
+            for start, end in groups:
+                reference_date = str(columns["reference_date"][start])
+                model = str(columns["model_id"][start])
+                model_dict = peaks.setdefault(reference_date, {}).setdefault(target, {}).setdefault(model, {})
+                model_dict["type"] = kind
+                predictions_dict = model_dict.setdefault("predictions", {})
+                predictions_dict[x_key] = columns["output_type_id"][start:end]
+                predictions_dict[y_key] = columns["value"][start:end]
 
-        for _, grouped_df in peak_inc_gbo: # handle PEAK INC FLU HOSP
-            reference_date = str(grouped_df["reference_date"].iloc[0])
-            target = 'peak inc flu hosp'
-            model = str(grouped_df["model_id"].iloc[0])
-
-            reference_date_dict = peaks.setdefault(reference_date, {})
-            target_dict = reference_date_dict.setdefault(target, {})
-            model_dict = target_dict.setdefault(model, {})
-            model_dict['type'] = "quantile"
-            predictions_dict = model_dict.setdefault("predictions", {})
-            predictions_dict["quantiles"] = list(grouped_df["output_type_id"])
-            predictions_dict["values"] = list(grouped_df["value"])
-
-        for _, grouped_df in peak_week_gbo: # handle PEAK WEEK INC FLU HOSP
-            reference_date = str(grouped_df["reference_date"].iloc[0])
-            target = 'peak week inc flu hosp'
-            model = str(grouped_df["model_id"].iloc[0])
-
-            reference_date_dict = peaks.setdefault(reference_date, {})
-            target_dict = reference_date_dict.setdefault(target, {})
-            model_dict = target_dict.setdefault(model, {})
-            model_dict['type'] = "pmf"
-            predictions_dict = model_dict.setdefault("predictions", {})
-            predictions_dict["peak week"] = list(grouped_df["output_type_id"])
-            predictions_dict["probabilities"] = list(grouped_df["value"])
-        
         return peaks
 
 
     def _build_forecasts_key(self, df: pd.DataFrame) -> Dict[str, Any]:
         """Build the forecasts section of an individual JSON file."""
         forecasts: Dict[str, Any] = {}
-        
-        # Define the peak targets
-        peak_targets = {'peak inc flu hosp', 'peak week inc flu hosp'}
-        standard_forecasts_df = df.copy()
-        peak_flu_targets_df = pd.DataFrame()
-        peak_targets_flag = False
-        
-        # Filter the main DataFrame into two parts: standard targets and peak targets
-        if peak_targets.intersection(set(df['target'])):
-            is_peak = df["target"].isin(peak_targets)
-            peak_flu_targets_df = df[is_peak].copy()
-            peak_targets_flag = True
-            standard_forecasts_df = df[~is_peak]
-        full_gbo = standard_forecasts_df.groupby(["reference_date", "target", "model_id", "horizon", "output_type"])
-        
-        for _, grouped_df in full_gbo:
-            output_type = grouped_df["output_type"].iloc[0]
-            if output_type in self.config.drop_output_types:
-                continue
 
-            reference_date = str(grouped_df["reference_date"].iloc[0])
-            target = str(grouped_df["target"].iloc[0])
-            model = str(grouped_df["model_id"].iloc[0])
-            horizon = str(grouped_df["horizon"].iloc[0])
+        # Peak targets go to their own key
+        is_peak = df["target"].isin({"peak inc flu hosp", "peak week inc flu hosp"})
+        standard_forecasts_df = df[~is_peak & ~df["output_type"].isin(self.config.drop_output_types)]
 
-            reference_date_dict = forecasts.setdefault(reference_date, {})
-            target_dict = reference_date_dict.setdefault(target, {})
-            model_dict = target_dict.setdefault(model, {})
-
-            if output_type == "quantile":
-                model_dict["type"] = "quantile"
-                predictions_dict = model_dict.setdefault("predictions", {})
-                predictions_dict[horizon] = {
-                    "date": str(grouped_df["target_end_date"].iloc[0]),
-                    "quantiles": list(grouped_df["output_type_id"]),
-                    "values": list(grouped_df["value"]),
-                }
-            elif output_type == "pmf":
-                model_dict["type"] = "pmf"
-                predictions_dict = model_dict.setdefault("predictions", {})
-                predictions_dict[horizon] = {
-                    "date": str(grouped_df["target_end_date"].iloc[0]),
-                    "categories": list(grouped_df["output_type_id"]),
-                    "probabilities": list(grouped_df["value"]),
-                }
-            else:
-                # Note: This is based only on standard_forecasts_df
+        columns, groups = grouped_columns(
+            standard_forecasts_df,
+            ["reference_date", "target", "model_id", "horizon", "output_type"],
+            ["reference_date", "target", "model_id", "horizon", "output_type",
+             "target_end_date", "output_type_id", "value"],
+        )
+        labels = {"quantile": ("quantiles", "values"), "pmf": ("categories", "probabilities")}
+        for start, end in groups:
+            output_type = columns["output_type"][start]
+            if output_type not in labels:
                 raise ValueError(
                     "`output_type` of input data must either be 'quantile' or 'pmf', "
                     f"received '{output_type}'"
                 )
-        
-        # If has peaks, redirect to other method
-        if peak_targets_flag: 
-            peaks = self._build_peaks_key(peaks_df=peak_flu_targets_df)
-        else:
-            peaks = None
+            x_key, y_key = labels[output_type]
+            reference_date = str(columns["reference_date"][start])
+            target = str(columns["target"][start])
+            model = str(columns["model_id"][start])
+            horizon = str(columns["horizon"][start])
 
-        return forecasts, peaks 
+            model_dict = forecasts.setdefault(reference_date, {}).setdefault(target, {}).setdefault(model, {})
+            model_dict["type"] = output_type
+            model_dict.setdefault("predictions", {})[horizon] = {
+                "date": str(columns["target_end_date"][start]),
+                x_key: columns["output_type_id"][start:end],
+                y_key: columns["value"][start:end],
+            }
+
+        peaks = self._build_peaks_key(peaks_df=df[is_peak]) if is_peak.any() else None
+        return forecasts, peaks
 
     def _build_available_models_list(self, df: pd.DataFrame) -> list:
         """Build list of models available for a specific location."""
