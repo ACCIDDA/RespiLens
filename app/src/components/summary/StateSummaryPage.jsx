@@ -1500,17 +1500,16 @@ const StateSummaryPage = () => {
 
           <Alert
             variant="light"
-            color="red"
+            color="yellow"
             icon={<IconAlertTriangle size={18} />}
             py="xs"
-            // Red throughout, not only the icon as the theme's alerts are
             styles={{
               root: {
-                background: "var(--mantine-color-red-light)",
-                borderColor: "var(--mantine-color-red-outline)",
+                background: "var(--mantine-color-yellow-light)",
+                borderColor: "var(--mantine-color-yellow-outline)",
               },
               message: {
-                color: "var(--mantine-color-red-light-color)",
+                color: "var(--mantine-color-yellow-light-color)",
                 fontWeight: 500,
               },
             }}
