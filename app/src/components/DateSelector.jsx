@@ -6,6 +6,8 @@ import {
   IconX,
   IconPlus,
 } from "@tabler/icons-react";
+import { useKeyboardShortcut } from "../hooks/useKeyboardShortcut";
+import ShortcutHint from "./ShortcutHint";
 
 // Same cap as the forecast-date drag/click interaction
 const MAX_DATES = 20;
@@ -17,12 +19,14 @@ const DateSelector = ({
   activeDate,
   setActiveDate,
   multi = true,
+  loading = false,
   // Compact: inline in a subtitle line (smaller, no remove button for a
   // single date, quieter "compare" button)
   compact = false,
 }) => {
   const [keyMovementAnchor, setKeyMovementAnchor] = useState(activeDate); // keyMovement responsible for date keydown movement
   const firstDateBoxRef = useRef(null);
+  const initialFocusTimer = useRef(null);
 
   useEffect(() => {
     if (activeDate) {
@@ -32,8 +36,11 @@ const DateSelector = ({
   const hasDate = !!activeDate;
   useEffect(() => {
     if (hasDate && firstDateBoxRef.current) {
-      const timeout = setTimeout(() => firstDateBoxRef.current?.focus(), 100);
-      return () => clearTimeout(timeout);
+      initialFocusTimer.current = setTimeout(
+        () => firstDateBoxRef.current?.focus(),
+        100,
+      );
+      return () => clearTimeout(initialFocusTimer.current);
     }
   }, [hasDate]);
   const handleMove = useCallback(
@@ -87,24 +94,34 @@ const DateSelector = ({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleMove, keyMovementAnchor]);
 
+  const sortedDates = [...selectedDates].sort();
+  const latestIdx = availableDates.indexOf(sortedDates.at(-1));
+  const earliestIdx = availableDates.indexOf(sortedDates[0]);
+  const dateToAdd =
+    latestIdx < availableDates.length - 1
+      ? availableDates[latestIdx + 1]
+      : availableDates[earliestIdx - 1];
+  const showAddDate = multi && selectedDates.length < MAX_DATES;
+  const canAddDate =
+    showAddDate &&
+    !loading &&
+    Boolean(dateToAdd) &&
+    !selectedDates.includes(dateToAdd);
+
   const handleAddDate = () => {
-    const sorted = [...selectedDates].sort();
-    const latestIdx = availableDates.indexOf(sorted[sorted.length - 1]);
-    const earliestIdx = availableDates.indexOf(sorted[0]);
-
-    let dateToAdd;
-    if (latestIdx < availableDates.length - 1) {
-      dateToAdd = availableDates[latestIdx + 1];
-    } else if (earliestIdx > 0) {
-      dateToAdd = availableDates[earliestIdx - 1];
-    }
-
-    if (dateToAdd && !selectedDates.includes(dateToAdd)) {
-      setSelectedDates([...selectedDates, dateToAdd].sort());
-      setActiveDate(dateToAdd);
-      setKeyMovementAnchor(dateToAdd);
-    }
+    if (!canAddDate) return;
+    clearTimeout(initialFocusTimer.current);
+    setSelectedDates([...selectedDates, dateToAdd].sort());
+    setActiveDate(dateToAdd);
+    setKeyMovementAnchor(dateToAdd);
   };
+  useKeyboardShortcut(
+    "a",
+    (event) => {
+      if (!event.repeat) handleAddDate();
+    },
+    canAddDate,
+  );
 
   return (
     <Group
@@ -207,29 +224,36 @@ const DateSelector = ({
       ))}
 
       {/* Add Date Button (icon-only in compact mode) */}
-      {multi &&
-        selectedDates.length < MAX_DATES &&
-        (compact ? (
-          <Tooltip label="Add a date to compare" openDelay={300}>
+      {showAddDate && (
+        <Tooltip
+          label={<ShortcutHint label="Add a date to compare" shortcut="a" />}
+          openDelay={300}
+        >
+          {compact ? (
             <ActionIcon
               variant="subtle"
               size="sm"
               onClick={handleAddDate}
+              disabled={!canAddDate}
               aria-label="Add a date to compare"
+              aria-keyshortcuts="A"
             >
               <IconPlus size={16} />
             </ActionIcon>
-          </Tooltip>
-        ) : (
-          <Button
-            onClick={handleAddDate}
-            variant="light"
-            size="xs"
-            leftSection={<IconPlus size={14} />}
-          >
-            Add Date
-          </Button>
-        ))}
+          ) : (
+            <Button
+              onClick={handleAddDate}
+              disabled={!canAddDate}
+              aria-keyshortcuts="A"
+              variant="light"
+              size="xs"
+              leftSection={<IconPlus size={14} />}
+            >
+              Add Date
+            </Button>
+          )}
+        </Tooltip>
+      )}
     </Group>
   );
 };

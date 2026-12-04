@@ -42,6 +42,7 @@ const HelpRows = ({ rows, size, gestures = false, ...props }) => (
 export const ShortcutList = ({
   hasTargets = true,
   hasDates = true,
+  singleDate = false,
   hasModels = true,
   hasHubModels = false,
   hasIntervals = true,
@@ -54,6 +55,7 @@ export const ShortcutList = ({
     { keys: ["↑", "↓"], label: "Previous / next location" },
     hasTargets && { keys: ["T"], label: "Change target" },
     hasDates && { keys: ["←", "→"], label: "Earlier / later forecast date" },
+    hasDates && !singleDate && { keys: ["A"], label: "Add a forecast date" },
     hasModels && {
       keys: ["M"],
       label: hasHubModels ? "Filter user submitted models" : "Filter models",
@@ -125,6 +127,7 @@ export const NavigationHelp = ({
       <ShortcutList
         hasTargets={hasTargets}
         hasDates={hasDates}
+        singleDate={singleDate}
         hasModels={hasModels}
         hasHubModels={hasHubModels}
         hasIntervals={hasIntervals}
