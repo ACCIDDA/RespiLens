@@ -1,5 +1,6 @@
 import { Anchor, Group, List, Title } from "@mantine/core";
 import { IconBrandGithub } from "@tabler/icons-react";
+import { CFA, INSIGHT_NET } from "./branding";
 
 // What each data source is, for the "About" window behind a chart's "From
 // ..." caption: the forecast views (by view type) and the state summary
@@ -331,7 +332,7 @@ export const ABOUT_HUBS = {
           </a>{" "}
           – an{" "}
           <a
-            href="https://www.cdc.gov/insight-net/php/about/index.html"
+            href={INSIGHT_NET.cdcUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -339,11 +340,7 @@ export const ABOUT_HUBS = {
           </a>{" "}
           Center for Implementation within the U.S. Centers for Disease Control
           and Prevention (CDC)’s{" "}
-          <a
-            href="https://www.cdc.gov/forecast-outbreak-analytics/about/index.html"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <a href={CFA.url} target="_blank" rel="noopener noreferrer">
             Center for Forecasting and Outbreak Analytics
           </a>{" "}
           (CFA).
