@@ -9,6 +9,7 @@ import {
   Badge,
   Container,
   Grid,
+  Paper,
   TableOfContents,
 } from "@mantine/core";
 import { IconBrandGithub, IconWorld } from "@tabler/icons-react";
@@ -143,6 +144,55 @@ const AboutPage = () => (
           {/* Bottom room lets the last sections scroll up to the top, so
               the contents highlight follows a click on them */}
           <Stack gap="xl" maw={720} pb="35vh">
+            {/* Funding shout-out. Insight Net logo = "IN logo basic no
+                words" from InsightNet-US/Insight-Net-Resources
+                (Communications/IN Logos). */}
+            <Paper withBorder radius="md" p="md">
+              <Group gap="md" align="center" wrap="nowrap">
+                <ExternalLink
+                  href="https://insightnet.us"
+                  style={{ flex: "0 0 auto" }}
+                >
+                  <Image
+                    src="/insight-net-logo.png"
+                    alt="Insight Net"
+                    w={80}
+                    h="auto"
+                  />
+                </ExternalLink>
+                <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+                  <Text>
+                    RespiLens is an open-source project funded by the CDC’s{" "}
+                    <ExternalLink href="https://www.cdc.gov/forecast-outbreak-analytics/about/index.html">
+                      Center for Forecasting and Outbreak Analytics
+                    </ExternalLink>{" "}
+                    as part of{" "}
+                    <ExternalLink href="https://www.cdc.gov/insight-net/php/about/index.html">
+                      Insight Net
+                    </ExternalLink>
+                    , through cooperative agreement CDC-RFA-FT-23-0069.
+                  </Text>
+                  <Text>
+                    It is built and maintained by{" "}
+                    <ExternalLink href="https://www.accidda.org">
+                      ACCIDDA
+                    </ExternalLink>
+                    , the Atlantic Coast Center for Infectious Disease Dynamics
+                    and Analytics, particularly by Emily Przykucki and{" "}
+                    <ExternalLink href="https://josephlemaitre.com">
+                      Joseph Lemaitre
+                    </ExternalLink>{" "}
+                    (UNC Chapel Hill).
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    Its contents are solely the responsibility of the authors
+                    and do not necessarily represent the official views of the
+                    Centers for Disease Control and Prevention.
+                  </Text>
+                </Stack>
+              </Group>
+            </Paper>
+
             <Stack gap="sm">
               <Text>
                 RespiLens is a responsive web app to visualize respiratory
@@ -183,18 +233,6 @@ const AboutPage = () => (
                   RespiLens is only a visualization layer, and contains no
                   original work.
                 </strong>
-              </Text>
-              <Text>
-                RespiLens is built and maintained by Emily Przykucki and{" "}
-                <ExternalLink href="https://josephlemaitre.com">
-                  Joseph Lemaitre
-                </ExternalLink>{" "}
-                (UNC Chapel Hill) at{" "}
-                <ExternalLink href="https://www.accidda.org">
-                  ACCIDDA
-                </ExternalLink>
-                , the Atlantic Coast Center for Infectious Disease Dynamics and
-                Analytics.
               </Text>
               <Text>
                 If RespiLens is useful, or not, or for any comment,{" "}
