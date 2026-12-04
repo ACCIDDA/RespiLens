@@ -29,6 +29,7 @@
     "driver.js": "^1.4.0",
     "hyparquet": "^1.29.2",
     "patch-package": "^8.0.1",
+    "pdf-lib": "^1.17.1",
     "plotly.js": "^2.30.0",
     "react": "^18.3.1",
     "react-chartjs-2": "^5.3.0",

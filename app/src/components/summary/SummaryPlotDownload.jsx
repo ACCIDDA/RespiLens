@@ -1,9 +1,10 @@
 import { useRef } from "react";
 import { ActionIcon, Group, Tooltip } from "@mantine/core";
 import { IconDownload } from "@tabler/icons-react";
-import { downloadChartPng } from "../../utils/downloadChartPng";
-
-const COMPACT_EXPORT_SIZE = { minWidth: 800, minHeight: 400 };
+import {
+  COMPACT_PLOT_EXPORT_SIZE,
+  downloadChartPng,
+} from "../../utils/downloadChartPng";
 
 export const SummaryDownloadButton = ({ label, onClick }) => (
   <Tooltip label={`Download ${label} as PNG`}>
@@ -36,7 +37,7 @@ const SummaryPlotDownload = ({
             downloadChartPng(plotRef.current, filename, {
               useRoute: false,
               includeLegend: true,
-              ...(compact && COMPACT_EXPORT_SIZE),
+              ...(compact && COMPACT_PLOT_EXPORT_SIZE),
             })
           }
         />

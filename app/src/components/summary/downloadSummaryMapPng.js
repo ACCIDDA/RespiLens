@@ -12,12 +12,9 @@ const svgElement = (tag, attributes, text) => {
   return node;
 };
 
-export const downloadSummaryMapPng = async (
-  map,
-  { filename, title, subtitle, legend },
-) => {
+export const renderSummaryMapPng = async (map, { title, subtitle, legend }) => {
   const { width, height } = map.viewBox.baseVal;
-  const headerHeight = 86;
+  const headerHeight = title ? 86 : 0;
   const exportHeight = headerHeight + height + 80;
   const padding = 24;
   const svg = svgElement("svg", {
@@ -29,20 +26,24 @@ export const downloadSummaryMapPng = async (
     "font-family": "system-ui, sans-serif",
   });
   const mapCopy = map.cloneNode(true);
+  mapCopy
+    .querySelectorAll("[data-hide-in-export]")
+    .forEach((node) => node.remove());
   mapCopy.removeAttribute("style");
   mapCopy.setAttribute("y", headerHeight);
   mapCopy.setAttribute("width", width);
   mapCopy.setAttribute("height", height);
 
-  svg.append(
-    svgElement(
-      "text",
-      { x: padding, y: 34, "font-size": 24, "font-weight": 700 },
-      title,
-    ),
-    svgElement("text", { x: padding, y: 64, "font-size": 18 }, subtitle),
-    mapCopy,
-  );
+  if (title)
+    svg.append(
+      svgElement(
+        "text",
+        { x: padding, y: 34, "font-size": 24, "font-weight": 700 },
+        title,
+      ),
+      svgElement("text", { x: padding, y: 64, "font-size": 18 }, subtitle),
+    );
+  svg.append(mapCopy);
 
   const swatchWidth = (width - padding * 2) / legend.length;
   const legendTop = headerHeight + height + 12;
@@ -83,15 +84,20 @@ export const downloadSummaryMapPng = async (
     );
     if (!png) throw new Error("Could not encode the map as PNG");
 
-    const url = URL.createObjectURL(png);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${buildPlotDownloadName(filename, { useRoute: false })}.png`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return png;
   } finally {
     URL.revokeObjectURL(source);
   }
+};
+
+export const downloadSummaryMapPng = async (map, { filename, ...details }) => {
+  const png = await renderSummaryMapPng(map, details);
+  const url = URL.createObjectURL(png);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${buildPlotDownloadName(filename, { useRoute: false })}.png`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };

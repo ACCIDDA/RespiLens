@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { normalizeCountyBasename } from "../../utils/nsspGeo";
 import Plot from "react-plotly.js";
+import { IconDownload } from "@tabler/icons-react";
 import {
   Button,
   Group,
@@ -16,6 +17,7 @@ import SummaryPlotDownload, {
   SummaryDownloadButton,
 } from "./SummaryPlotDownload";
 import { downloadSummaryMapPng } from "./downloadSummaryMapPng";
+import { downloadSummaryComparisonPdf } from "./downloadSummaryComparisonPdf";
 import {
   NSSP_MAP_COLORS,
   NSSP_MAP_HEIGHTS,
@@ -101,16 +103,20 @@ const SummaryComparison = ({
   axisTitle,
   filename,
   peers,
+  reportStateName,
   // States: a compact strip first, the full ranking on demand. Districts
   // are few, so they always show the ranking.
   collapsible = false,
 }) => {
   const { colorScheme } = useMantineColorScheme();
+  const national = peers === "states";
+  const comparisonPeers = national ? "locations" : peers;
   const [when, setWhen] = useState("0");
   const [selected, setSelected] = useState(null);
   const [expanded, setExpanded] = useState(!collapsible);
   const mapRef = useRef(null);
   const [mapDownloadError, setMapDownloadError] = useState(false);
+  const [reportStatus, setReportStatus] = useState("idle");
   const { index, weeks } = WHEN.find((w) => String(w.index) === when);
   const observedWeek = shiftDateStringByDays(date, -7);
   const weekLabel = (n) =>
@@ -137,34 +143,39 @@ const SummaryComparison = ({
       PALETTE.length - 1,
       Math.floor((value / (max || 1)) * PALETTE.length),
     );
-  const fill = (feature) => {
-    const value = rows[featureRow(feature)]?.[index];
+  const fill = (feature, column = index) => {
+    const value = rows[featureRow(feature)]?.[column];
     return value == null ? NSSP_MAP_COLORS.unavailable : PALETTE[binOf(value)];
   };
 
   // The reference's sentence: reported or forecast, and where it heads
-  const describeReference = () => {
+  const describeReference = (
+    { index: column, weeks: offset } = { index, weeks },
+  ) => {
     const row = reference.row;
-    const value = row[index];
-    const week = `the week ending ${weekLabel(weeks)}`;
+    const value = row[column];
+    const week = `the week ending ${weekLabel(offset)}`;
     if (value == null)
-      return `${reference.name}: no ${weeks ? "forecast" : "reported value"} for ${week}.`;
-    if (weeks)
-      return `${reference.name}: forecast ${format(value)} for ${week} (${ahead(weeks)}).`;
+      return `${reference.name}: no ${offset ? "forecast" : "reported value"} for ${week}.`;
+    if (offset)
+      return `${reference.name}: forecast ${format(value)} for ${week} (${ahead(offset)}).`;
     let text = `${reference.name}: reported ${format(value)} for ${week}.`;
     if (row[4] != null)
       text += ` Forecast ${format(row[4])} for the week ending ${weekLabel(4)} (${ahead(4)}, ${row[4] >= row[0] ? "+" : ""}${Math.round((row[4] / (row[0] || 1) - 1) * 100)}%).`;
     return text;
   };
 
-  const describe = (key) => {
-    const value = rows[key]?.[index];
-    const week = `the week ending ${weekLabel(weeks)}`;
+  const describe = (
+    key,
+    { index: column, weeks: offset, ranked: ranks } = { index, weeks, ranked },
+  ) => {
+    const value = rows[key]?.[column];
+    const week = `the week ending ${weekLabel(offset)}`;
     if (value == null)
-      return `${names[key]}: no ${weeks ? "forecast" : "reported value"} for ${week}.`;
-    const rank = `${ordinal(ranked.indexOf(key) + 1)} highest of ${ranked.length} ${peers}`;
-    if (weeks)
-      return `${names[key]}: forecast ${format(value)} for ${week} (${ahead(weeks)}), ${rank}.`;
+      return `${names[key]}: no ${offset ? "forecast" : "reported value"} for ${week}.`;
+    const rank = `${ordinal(ranks.indexOf(key) + 1)} highest of ${ranks.length} ${comparisonPeers}`;
+    if (offset)
+      return `${names[key]}: forecast ${format(value)} for ${week} (${ahead(offset)}), ${rank}.`;
     const reported = rows[key][0];
     const forecast = rows[key][4];
     let text = `${names[key]}: reported ${format(value)} for ${week}, ${rank}.`;
@@ -317,7 +328,8 @@ const SummaryComparison = ({
     };
   }, [rows, names, focus, selected, colorScheme, suffix, reference]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const peer = peers === "states" ? "state" : "district";
+  const peer = national ? "state" : "district";
+  const comparisonType = national ? "national" : "district";
   // Every peer but the summary's own, by name
   const compareOptions = useMemo(
     () =>
@@ -328,59 +340,57 @@ const SummaryComparison = ({
     [rows, names, focus],
   );
   const base = getBaseChartLayout(colorScheme, { compact: true });
+  const rankingLayout = {
+    ...base,
+    margin: { l: 10, r: 10, t: 28, b: 24 },
+    hovermode: "closest",
+    showlegend: true,
+    legend: {
+      ...base.legend,
+      orientation: "h",
+      x: 0,
+      y: 1.01,
+      yanchor: "bottom",
+      font: { size: 11 },
+    },
+    xaxis: {
+      ...base.xaxis,
+      rangemode: "tozero",
+      ticksuffix: suffix,
+      automargin: true,
+      title: { text: axisTitle, font: { size: 11 } },
+    },
+    yaxis: {
+      ...base.yaxis,
+      automargin: true,
+      type: "category",
+      tickmode: "array",
+      tickvals: chart.labels,
+      ticktext: chart.labels,
+      tickfont: { ...base.yaxis.tickfont, size: 9 },
+      ticklen: 3,
+    },
+  };
   // Every peer ranked, reported → forecast: beside the map for districts,
   // full width under it for states once expanded
   const rankingChart = (
-    <SummaryPlotDownload
-      compact={!collapsible}
-      label={`${peers === "states" ? "national" : "district"} comparison ranking`}
-      filename={`${filename} ${peers} ranking ${axisTitle}`}
-    >
-      <Plot
-        style={{ width: "100%", height: chart.height + 20 }}
-        data={chart.data}
-        useResizeHandler
-        layout={{
-          ...base,
-          margin: { l: 10, r: 10, t: 28, b: 24 },
-          hovermode: "closest",
-          showlegend: true,
-          legend: {
-            ...base.legend,
-            orientation: "h",
-            x: 0,
-            y: 1.01,
-            yanchor: "bottom",
-            font: { size: 11 },
-          },
-          xaxis: {
-            ...base.xaxis,
-            rangemode: "tozero",
-            ticksuffix: suffix,
-            automargin: true,
-            title: { text: axisTitle, font: { size: 11 } },
-          },
-          yaxis: {
-            ...base.yaxis,
-            automargin: true,
-            type: "category",
-            // All rows labelled, in a small font
-            tickmode: "array",
-            tickvals: chart.labels,
-            ticktext: chart.labels,
-            tickfont: { ...base.yaxis.tickfont, size: 9 },
-            ticklen: 3,
-          },
-        }}
-        config={{ ...PLOT_CONFIG }}
-        onClick={(event) => {
-          const key = event.points?.[0]?.customdata;
-          if (key && key !== REFERENCE) setSelected(key);
-        }}
-      />
-    </SummaryPlotDownload>
+    <Plot
+      style={{ width: "100%", height: chart.height + 20 }}
+      data={chart.data}
+      useResizeHandler
+      layout={rankingLayout}
+      config={{ ...PLOT_CONFIG }}
+      onClick={(event) => {
+        const key = event.points?.[0]?.customdata;
+        if (key && key !== REFERENCE) setSelected(key);
+      }}
+    />
   );
   const legendEdges = PALETTE.map((_, i) => format((max * i) / PALETTE.length));
+  const mapLegend = [
+    ...PALETTE.map((color, i) => ({ color, label: legendEdges[i] })),
+    { color: NSSP_MAP_COLORS.unavailable, label: "No data" },
+  ];
   const mapTitle =
     projection === "usa"
       ? "National comparison map"
@@ -397,18 +407,142 @@ const SummaryComparison = ({
         filename: `${filename} ${peers} map ${axisTitle} ${period} ${mapWeek}`,
         title: mapTitle,
         subtitle: `${axisTitle} · ${period}, week ending ${mapWeek}`,
-        legend: [
-          ...PALETTE.map((color, i) => ({ color, label: legendEdges[i] })),
-          { color: NSSP_MAP_COLORS.unavailable, label: "No data" },
-        ],
+        legend: mapLegend,
       });
     } catch {
       setMapDownloadError(true);
     }
   };
 
+  const handleReportDownload = async () => {
+    setReportStatus("loading");
+    try {
+      const map = mapRef.current?.querySelector("svg");
+      const periods = WHEN.map((period) => {
+        const { index: column, weeks: offset } = period;
+        const entries = Object.entries(rows)
+          .sort(
+            ([, a], [, b]) =>
+              (b[column] ?? -Infinity) - (a[column] ?? -Infinity),
+          )
+          .map(([key, values]) => ({
+            key,
+            name: names[key],
+            value: values[column],
+            reported: values[0],
+          }));
+
+        const comparable = entries.filter(
+          ({ value, reported }) => value != null && reported != null,
+        );
+        const higher = comparable.filter(
+          ({ value, reported }) => value > reported,
+        ).length;
+        const lower = comparable.filter(
+          ({ value, reported }) => value < reported,
+        ).length;
+        const trend = offset
+          ? comparable.length
+            ? `Compared with the latest reported week, ${higher} forecast higher, ${lower} lower, and ${comparable.length - higher - lower} unchanged (${comparable.length} ${comparisonPeers} with both values).`
+            : `No ${comparisonPeers} have both reported and forecast values for this comparison.`
+          : entries[0]?.value != null
+            ? `Highest reported ${peer} value: ${entries[0].name} (${format(entries[0].value)}).`
+            : `No ${peer} has a reported value for this week.`;
+
+        const mapSnapshot = map?.cloneNode(true);
+        if (mapSnapshot) {
+          const colors = new Map(
+            geo.features.map((feature) => [
+              String(feature.properties.GEOID),
+              fill(feature, column),
+            ]),
+          );
+          for (const path of mapSnapshot.querySelectorAll(
+            "[data-feature-key]",
+          )) {
+            path.setAttribute(
+              "fill",
+              colors.get(path.dataset.featureKey) ??
+                NSSP_MAP_COLORS.unavailable,
+            );
+            path.style.removeProperty("fill");
+          }
+          for (const callout of mapSnapshot.querySelectorAll(
+            "[data-feature-callout]",
+          )) {
+            const color = colors.get(callout.dataset.featureCallout);
+            callout
+              .querySelector("circle")
+              ?.setAttribute("fill", color ?? NSSP_MAP_COLORS.unavailable);
+          }
+        }
+        return {
+          label: offset ? `Forecast ${ahead(offset)}` : "Latest reported week",
+          week: shiftDateStringByDays(observedWeek, 7 * offset),
+          descriptions: [
+            focus &&
+              describe(focus, {
+                ...period,
+                ranked: entries
+                  .filter(({ value }) => value != null)
+                  .map(({ key }) => key),
+              }),
+            reference && describeReference(period),
+            trend,
+          ].filter(Boolean),
+          map: mapSnapshot,
+          forecast: offset > 0,
+          rows: entries.map(({ name, value, reported }) => ({
+            name,
+            value: value == null ? "No data" : format(value),
+            change:
+              value != null && reported > 0
+                ? `${value >= reported ? "+" : ""}${Math.round((value / reported - 1) * 100)}%`
+                : "n/a",
+          })),
+        };
+      });
+      await downloadSummaryComparisonPdf({
+        title: `${reportStateName} ${national ? "national comparison" : "MetroCast district comparison"}`,
+        national,
+        date,
+        axisTitle,
+        filename: `${filename} ${national ? "national comparison" : "metrocast district comparison"} ${national ? axisTitle : ""} all weeks`,
+        periods,
+        mapLegend,
+        chart: { data: chart.data, layout: rankingLayout },
+        chartLabels: chart.labels,
+        colorScheme,
+        referenceName: reference?.name,
+        focusName: names[focus],
+        selectedName: names[selected],
+      });
+      setReportStatus("idle");
+    } catch {
+      setReportStatus("error");
+    }
+  };
+
   return (
     <Stack gap="xs">
+      {reportStateName && (
+        <Group gap="xs" justify="flex-end">
+          {reportStatus === "error" && (
+            <Text size="xs" c="red" role="alert">
+              Could not download the {comparisonType} comparison. Try again.
+            </Text>
+          )}
+          <Button
+            size="xs"
+            variant="light"
+            leftSection={<IconDownload size={16} />}
+            loading={reportStatus === "loading"}
+            onClick={handleReportDownload}
+          >
+            Download {comparisonType} comparison as PDF
+          </Button>
+        </Group>
+      )}
       <Group justify="space-between" wrap="wrap">
         <SegmentedControl
           size="xs"
@@ -478,6 +612,7 @@ const SummaryComparison = ({
                   ? {
                       label: featureRow(f),
                       offset: featureRow(f) === "PR" ? [0, -32] : [0, 0],
+                      hideInExport: featureRow(f) === focus,
                       // Same color as the state's dot in the text and charts
                       color:
                         featureRow(f) === focus ? FOCUS_COLOR : SELECTED_COLOR,
@@ -576,7 +711,14 @@ const SummaryComparison = ({
           )}
         </Stack>
       </SimpleGrid>
-      {collapsible && expanded && rankingChart}
+      {collapsible && expanded && (
+        <SummaryPlotDownload
+          label="national comparison ranking"
+          filename={`${filename} ${peers} ranking ${axisTitle}`}
+        >
+          {rankingChart}
+        </SummaryPlotDownload>
+      )}
     </Stack>
   );
 };
@@ -644,6 +786,7 @@ export const StateComparison = ({
           axisTitle={METRICS[metric].axis}
           filename={filename}
           peers="states"
+          reportStateName={names[stateCode] ?? stateCode}
           collapsible
         />
       ) : (
@@ -704,6 +847,7 @@ export const DistrictComparison = ({
       axisTitle={METRICS[metric].axis}
       filename={filename}
       peers="districts"
+      reportStateName={snapshot.states[stateCode]?.name ?? stateCode}
     />
   );
 };

@@ -128,6 +128,7 @@ const NSSPGeoMap = ({
         const shape = (
           <path
             key={key}
+            data-feature-key={key}
             d={pathData}
             fill={
               activeCalloutKey === key || isInsetHovered
@@ -227,7 +228,17 @@ const NSSPGeoMap = ({
 
       {featureCallouts.map(
         // `color`: an optional fill for the label (white text on it)
-        ({ feature, key, label, color, originX, originY, x, y }) => {
+        ({
+          feature,
+          key,
+          label,
+          color,
+          hideInExport,
+          originX,
+          originY,
+          x,
+          y,
+        }) => {
           const featureLabel = getFeatureLabel(feature);
           const isClickable = isFeatureClickable
             ? isFeatureClickable(feature)
@@ -247,6 +258,8 @@ const NSSPGeoMap = ({
           return (
             <g
               key={`callout-${key}`}
+              data-feature-callout={key}
+              data-hide-in-export={hideInExport || undefined}
               role={isClickable ? "button" : undefined}
               tabIndex={isClickable ? 0 : undefined}
               aria-label={featureLabel}

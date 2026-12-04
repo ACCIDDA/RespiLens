@@ -1,4 +1,11 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Accordion,
@@ -34,6 +41,7 @@ import {
   IconChevronRight,
   IconCircleCheck,
   IconClock,
+  IconDownload,
   IconMail,
   IconMapPin,
 } from "@tabler/icons-react";
@@ -62,6 +70,7 @@ import {
   StateComparison,
 } from "./SummaryComparison";
 import SummaryPlotDownload from "./SummaryPlotDownload";
+import { downloadDistrictForecastsPdf } from "./downloadDistrictForecastsPdf";
 import { getModelColor } from "../../config";
 import { STATE_OPTIONS, SUMMARY_STATES } from "./summaryStates";
 import { shiftDateStringByDays as shift } from "../../constants/chart";
@@ -825,7 +834,25 @@ const DiseasePanel = ({
   };
   const sentences = section.brief.filter(Boolean);
   const subs = section.subLocations;
-  const filename = `summary ${stateCode} ${section.key} ${chartProps.selectedDates[0]}`;
+  const forecastDate = chartProps.selectedDates[0];
+  const filename = `summary ${stateCode} ${section.key} ${forecastDate}`;
+  const districtGrid = useRef(null);
+  const [pdfStatus, setPdfStatus] = useState("idle");
+  const handleDistrictDownload = async () => {
+    if (!districtGrid.current) return;
+    setPdfStatus("loading");
+    try {
+      await downloadDistrictForecastsPdf(districtGrid.current.children, subs, {
+        stateName: SUMMARY_STATES[stateCode].name,
+        date: forecastDate,
+        filename: `${filename} metrocast district forecasts`,
+        colorScheme: chartProps.colorScheme,
+      });
+      setPdfStatus("idle");
+    } catch {
+      setPdfStatus("error");
+    }
+  };
   const compareTitle = "National comparison";
   const briefTitle = "Comparison with last season";
   const subsTitle = `Local forecasts in ${subs?.length} health district${subs?.length === 1 ? "" : "s"}`;
@@ -977,26 +1004,40 @@ const DiseasePanel = ({
                 filename={filename}
               />
             )}
-            {switches(subs.map((l) => l.data))}
+            <Group justify="space-between" gap="xs">
+              {switches(subs.map((l) => l.data))}
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconDownload size={16} />}
+                loading={pdfStatus === "loading"}
+                onClick={handleDistrictDownload}
+              >
+                Download district forecasts as PDF
+              </Button>
+            </Group>
+            {pdfStatus === "error" && (
+              <Text size="xs" c="red" role="alert">
+                Could not download the district forecasts. Try again.
+              </Text>
+            )}
             {/* At most 3 per row, taller than the MetroCast page's tiles */}
-            <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="md">
+            <SimpleGrid
+              ref={districtGrid}
+              cols={{ base: 1, xs: 2, md: 3 }}
+              spacing="md"
+            >
               {subs.map((l) => (
                 <Box key={l.key} style={{ minWidth: 0, position: "relative" }}>
-                  <SummaryPlotDownload
-                    compact
-                    label={`${l.title} forecast`}
-                    filename={`${filename} ${l.title}`}
-                  >
-                    <SummaryPlot
-                      {...chartProps}
-                      isSmall
-                      tileHeight={220}
-                      title={l.title}
-                      locationData={l.data}
-                      selectedTarget={l.target}
-                      selectedModels={l.models}
-                    />
-                  </SummaryPlotDownload>
+                  <SummaryPlot
+                    {...chartProps}
+                    isSmall
+                    tileHeight={220}
+                    title={l.title}
+                    locationData={l.data}
+                    selectedTarget={l.target}
+                    selectedModels={l.models}
+                  />
                 </Box>
               ))}
             </SimpleGrid>

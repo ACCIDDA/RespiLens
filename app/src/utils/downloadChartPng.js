@@ -4,22 +4,17 @@ import {
   PLOT_DOWNLOAD_IMAGE_SCALE,
 } from "./plotDownloadName";
 
+export const COMPACT_PLOT_EXPORT_SIZE = { minWidth: 800, minHeight: 400 };
+
 const withMinimumFontSize = (font, minimum) => ({
   ...font,
   size: Math.max(font?.size ?? 0, minimum),
 });
 
-/**
- * Saves a chart as a PNG: a copy of the figure at the range on screen,
- * without the minimap or the 1m / 6m / All buttons (controls, not part of
- * the chart). Since the toolbar is hidden (see PLOT_CONFIG), this is how
- * every page offers the image — pass the element wrapping the chart (the
- * first plot inside it is taken) and a fallback name for the file.
- */
-export const downloadChartPng = (
+// Capture the first chart in the container at its current axis ranges.
+export const prepareChartPng = (
   container,
-  fallbackName,
-  { useRoute = true, minWidth = 0, minHeight = 0, includeLegend = false } = {},
+  { minWidth = 0, minHeight = 0, includeLegend = false } = {},
 ) => {
   const plot = container?.querySelector?.(".js-plotly-plot") || container;
   if (!plot?._fullLayout) return;
@@ -74,16 +69,29 @@ export const downloadChartPng = (
       };
     });
 
-  Plotly.downloadImage(
-    { data: plot.data, layout },
-    {
+  return {
+    figure: { data: plot.data, layout },
+    options: {
       width,
       height,
       format: "png",
-      filename: buildPlotDownloadName(fallbackName, { useRoute }),
       scale: PLOT_DOWNLOAD_IMAGE_SCALE,
       // Charts are transparent on the page; give the image a background
       setBackground: "opaque",
     },
-  );
+  };
+};
+
+export const downloadChartPng = (
+  container,
+  fallbackName,
+  { useRoute = true, ...options } = {},
+) => {
+  const image = prepareChartPng(container, options);
+  if (!image) return;
+
+  return Plotly.downloadImage(image.figure, {
+    ...image.options,
+    filename: buildPlotDownloadName(fallbackName, { useRoute }),
+  });
 };
