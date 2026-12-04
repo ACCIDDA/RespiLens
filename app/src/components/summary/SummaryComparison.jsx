@@ -12,6 +12,7 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import NSSPGeoMap from "../NSSPGeoMap";
+import SummaryPlotDownload from "./SummaryPlotDownload";
 import {
   NSSP_MAP_COLORS,
   NSSP_MAP_HEIGHTS,
@@ -95,6 +96,7 @@ const SummaryComparison = ({
   format,
   suffix = "",
   axisTitle,
+  filename,
   peers,
   // States: a compact strip first, the full ranking on demand. Districts
   // are few, so they always show the ranking.
@@ -207,6 +209,7 @@ const SummaryComparison = ({
       return highlighted.includes(key) ? 0 : ((hash % 100) / 100 - 0.5) * 0.4;
     };
     const stripRow = (col, row, name, symbol, base) => ({
+      name,
       x: stripOrder.map((k) => rows[k][col]),
       y: stripOrder.map((k) => row + jitter(k)),
       customdata: stripOrder,
@@ -224,6 +227,7 @@ const SummaryComparison = ({
     const strip = [
       // The highlighted peers' move from reported to forecast
       ...highlighted.map((k) => ({
+        name: names[k],
         x: [rows[k][0], rows[k][4]],
         y: [1, 0],
         mode: "lines",
@@ -248,6 +252,7 @@ const SummaryComparison = ({
       ...(ref
         ? [
             {
+              name: reference.name,
               x: [ref[0], ref[4]],
               y: [1, 0],
               mode: "lines+markers",
@@ -321,48 +326,54 @@ const SummaryComparison = ({
   // Every peer ranked, reported → forecast: beside the map for districts,
   // full width under it for states once expanded
   const rankingChart = (
-    <Plot
-      style={{ width: "100%", height: chart.height + 20 }}
-      data={chart.data}
-      useResizeHandler
-      layout={{
-        ...base,
-        margin: { l: 10, r: 10, t: 28, b: 24 },
-        hovermode: "closest",
-        showlegend: true,
-        legend: {
-          ...base.legend,
-          orientation: "h",
-          x: 0,
-          y: 1.01,
-          yanchor: "bottom",
-          font: { size: 11 },
-        },
-        xaxis: {
-          ...base.xaxis,
-          rangemode: "tozero",
-          ticksuffix: suffix,
-          automargin: true,
-          title: { text: axisTitle, font: { size: 11 } },
-        },
-        yaxis: {
-          ...base.yaxis,
-          automargin: true,
-          type: "category",
-          // All rows labelled, in a small font
-          tickmode: "array",
-          tickvals: chart.labels,
-          ticktext: chart.labels,
-          tickfont: { ...base.yaxis.tickfont, size: 9 },
-          ticklen: 3,
-        },
-      }}
-      config={{ ...PLOT_CONFIG }}
-      onClick={(event) => {
-        const key = event.points?.[0]?.customdata;
-        if (key && key !== REFERENCE) setSelected(key);
-      }}
-    />
+    <SummaryPlotDownload
+      compact={!collapsible}
+      label={`${peers === "states" ? "national" : "district"} comparison ranking`}
+      filename={`${filename} ${peers} ranking ${axisTitle}`}
+    >
+      <Plot
+        style={{ width: "100%", height: chart.height + 20 }}
+        data={chart.data}
+        useResizeHandler
+        layout={{
+          ...base,
+          margin: { l: 10, r: 10, t: 28, b: 24 },
+          hovermode: "closest",
+          showlegend: true,
+          legend: {
+            ...base.legend,
+            orientation: "h",
+            x: 0,
+            y: 1.01,
+            yanchor: "bottom",
+            font: { size: 11 },
+          },
+          xaxis: {
+            ...base.xaxis,
+            rangemode: "tozero",
+            ticksuffix: suffix,
+            automargin: true,
+            title: { text: axisTitle, font: { size: 11 } },
+          },
+          yaxis: {
+            ...base.yaxis,
+            automargin: true,
+            type: "category",
+            // All rows labelled, in a small font
+            tickmode: "array",
+            tickvals: chart.labels,
+            ticktext: chart.labels,
+            tickfont: { ...base.yaxis.tickfont, size: 9 },
+            ticklen: 3,
+          },
+        }}
+        config={{ ...PLOT_CONFIG }}
+        onClick={(event) => {
+          const key = event.points?.[0]?.customdata;
+          if (key && key !== REFERENCE) setSelected(key);
+        }}
+      />
+    </SummaryPlotDownload>
   );
   const legendEdges = PALETTE.map((_, i) => format((max * i) / PALETTE.length));
 
@@ -463,41 +474,47 @@ const SummaryComparison = ({
           </Group>
           {!collapsible && rankingChart}
           {!expanded && (
-            <Plot
-              style={{ width: "100%", height: 170 }}
-              data={chart.strip}
-              useResizeHandler
-              layout={{
-                ...base,
-                margin: { l: 10, r: 10, t: 8, b: 24 },
-                hovermode: "closest",
-                showlegend: false,
-                xaxis: {
-                  ...base.xaxis,
-                  rangemode: "tozero",
-                  ticksuffix: suffix,
-                  automargin: true,
-                  title: { text: axisTitle, font: { size: 11 } },
-                },
-                yaxis: {
-                  ...base.yaxis,
-                  automargin: true,
-                  range: [-0.5, 1.5],
-                  tickvals: [0, 1],
-                  ticktext: [
-                    `Forecast, ${weekLabel(4)} (${ahead(4, true)})`,
-                    `Reported, ${weekLabel(0)}`,
-                  ],
-                  showgrid: false,
-                  zeroline: false,
-                },
-              }}
-              config={{ ...PLOT_CONFIG }}
-              onClick={(event) => {
-                const key = event.points?.[0]?.customdata;
-                if (key) setSelected(key);
-              }}
-            />
+            <SummaryPlotDownload
+              compact
+              label="national comparison preview"
+              filename={`${filename} ${peers} comparison ${axisTitle}`}
+            >
+              <Plot
+                style={{ width: "100%", height: 170 }}
+                data={chart.strip}
+                useResizeHandler
+                layout={{
+                  ...base,
+                  margin: { l: 10, r: 10, t: 8, b: 24 },
+                  hovermode: "closest",
+                  showlegend: false,
+                  xaxis: {
+                    ...base.xaxis,
+                    rangemode: "tozero",
+                    ticksuffix: suffix,
+                    automargin: true,
+                    title: { text: axisTitle, font: { size: 11 } },
+                  },
+                  yaxis: {
+                    ...base.yaxis,
+                    automargin: true,
+                    range: [-0.5, 1.5],
+                    tickvals: [0, 1],
+                    ticktext: [
+                      `Forecast, ${weekLabel(4)} (${ahead(4, true)})`,
+                      `Reported, ${weekLabel(0)}`,
+                    ],
+                    showgrid: false,
+                    zeroline: false,
+                  },
+                }}
+                config={{ ...PLOT_CONFIG }}
+                onClick={(event) => {
+                  const key = event.points?.[0]?.customdata;
+                  if (key) setSelected(key);
+                }}
+              />
+            </SummaryPlotDownload>
           )}
           {collapsible && (
             <Button
@@ -530,7 +547,14 @@ const METRICS = {
 };
 
 // The state among all states, by ED visits or admissions per 100,000
-export const StateComparison = ({ day, snapshot, geo, stateCode, date }) => {
+export const StateComparison = ({
+  day,
+  snapshot,
+  geo,
+  stateCode,
+  date,
+  filename,
+}) => {
   // Only the measures the state has (Puerto Rico: admissions only)
   const available = Object.keys(METRICS).filter((m) => day?.[m]?.[stateCode]);
   const [chosen, setMetric] = useState("ed");
@@ -570,6 +594,7 @@ export const StateComparison = ({ day, snapshot, geo, stateCode, date }) => {
           format={METRICS[metric].format}
           suffix={metric === "ed" ? "%" : ""}
           axisTitle={METRICS[metric].axis}
+          filename={filename}
           peers="states"
           collapsible
         />
@@ -585,7 +610,14 @@ export const StateComparison = ({ day, snapshot, geo, stateCode, date }) => {
 // The state's MetroCast districts against each other, by flu ED visits or
 // (California) admissions per 100,000; the map colors each county by its
 // district
-export const DistrictComparison = ({ day, snapshot, geo, stateCode, date }) => {
+export const DistrictComparison = ({
+  day,
+  snapshot,
+  geo,
+  stateCode,
+  date,
+  filename,
+}) => {
   const { rows, names, countyDistrict, metric } = useMemo(() => {
     const subs = Object.entries(snapshot.subLocations).filter(
       ([, s]) => s.state === stateCode,
@@ -622,6 +654,7 @@ export const DistrictComparison = ({ day, snapshot, geo, stateCode, date }) => {
       format={METRICS[metric].format}
       suffix={metric === "ed" ? "%" : ""}
       axisTitle={METRICS[metric].axis}
+      filename={filename}
       peers="districts"
     />
   );

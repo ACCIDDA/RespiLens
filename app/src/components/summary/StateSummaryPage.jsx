@@ -60,6 +60,7 @@ import {
   REFERENCE_COLOR,
   StateComparison,
 } from "./SummaryComparison";
+import SummaryPlotDownload from "./SummaryPlotDownload";
 import { getModelColor } from "../../config";
 import { STATE_OPTIONS, SUMMARY_STATES } from "./summaryStates";
 import { shiftDateStringByDays as shift } from "../../constants/chart";
@@ -739,6 +740,7 @@ const SummaryPlot = ({ bounds, seasonEnd, ...props }) => {
   return (
     <MetroPlotCard
       {...props}
+      legendForExport
       // Only where MetroCast drew some: the others would say they have none
       showSampleTrajectories={
         props.showSampleTrajectories &&
@@ -796,6 +798,7 @@ const MetroCastSwitches = ({
 // map shapes, for the comparisons with other states and between districts
 const DiseasePanel = ({
   section,
+  stateCode,
   chartProps,
   compare,
   setShowSeasonQuantiles,
@@ -821,6 +824,7 @@ const DiseasePanel = ({
   };
   const sentences = section.brief.filter(Boolean);
   const subs = section.subLocations;
+  const filename = `summary ${stateCode} ${section.key} ${chartProps.selectedDates[0]}`;
   const compareTitle = "National comparison";
   const briefTitle = "Comparison with last season";
   const subsTitle = `Local forecasts in ${subs?.length} health district${subs?.length === 1 ? "" : "s"}`;
@@ -917,7 +921,11 @@ const DiseasePanel = ({
             sources={[section.source]}
             updated={updated}
           >
-            <StateComparison {...compare} geo={compare.geo.states} />
+            <StateComparison
+              {...compare}
+              geo={compare.geo.states}
+              filename={filename}
+            />
           </Section>
         )}
         {section.charts.map((chart) => (
@@ -939,14 +947,19 @@ const DiseasePanel = ({
               </SimpleGrid>
             )}
             {switches([chart.data])}
-            <SummaryPlot
-              {...chartProps}
-              locationData={chart.data}
-              selectedTarget={chart.target}
-              selectedModels={chart.models}
-              extraTraces={chart.extraTraces}
-              bounds={chart.bounds}
-            />
+            <SummaryPlotDownload
+              label={chart.title}
+              filename={`${filename} ${chart.title}`}
+            >
+              <SummaryPlot
+                {...chartProps}
+                locationData={chart.data}
+                selectedTarget={chart.target}
+                selectedModels={chart.models}
+                extraTraces={chart.extraTraces}
+                bounds={chart.bounds}
+              />
+            </SummaryPlotDownload>
           </Section>
         ))}
         {subs?.length > 0 && (
@@ -957,22 +970,32 @@ const DiseasePanel = ({
             updated={updated}
           >
             {compare?.day && (
-              <DistrictComparison {...compare} geo={compare.geo.counties} />
+              <DistrictComparison
+                {...compare}
+                geo={compare.geo.counties}
+                filename={filename}
+              />
             )}
             {switches(subs.map((l) => l.data))}
             {/* At most 3 per row, taller than the MetroCast page's tiles */}
             <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="md">
               {subs.map((l) => (
                 <Box key={l.key} style={{ minWidth: 0, position: "relative" }}>
-                  <SummaryPlot
-                    {...chartProps}
-                    isSmall
-                    tileHeight={220}
-                    title={l.title}
-                    locationData={l.data}
-                    selectedTarget={l.target}
-                    selectedModels={l.models}
-                  />
+                  <SummaryPlotDownload
+                    compact
+                    label={`${l.title} forecast`}
+                    filename={`${filename} ${l.title}`}
+                  >
+                    <SummaryPlot
+                      {...chartProps}
+                      isSmall
+                      tileHeight={220}
+                      title={l.title}
+                      locationData={l.data}
+                      selectedTarget={l.target}
+                      selectedModels={l.models}
+                    />
+                  </SummaryPlotDownload>
                 </Box>
               ))}
             </SimpleGrid>
@@ -1548,6 +1571,7 @@ const StateSummaryPage = () => {
                 <Tabs.Panel key={section.key} value={section.key}>
                   <DiseasePanel
                     section={section}
+                    stateCode={stateCode}
                     chartProps={chartProps}
                     setShowSeasonQuantiles={setShowSeasonQuantiles}
                     setShowSamples={setShowSamples}
