@@ -658,6 +658,7 @@ const NSSPView = ({ location, data }) => {
               featureCollection={usMapData}
               height={NSSP_MAP_HEIGHTS.usa}
               projectionKind="usa"
+              glowOnHover
               onFeatureClick={handleUnitedStatesStateClick}
               isFeatureClickable={isStateClickable}
               getFeatureKey={(feature) => feature.properties?.GEOID}
@@ -670,6 +671,7 @@ const NSSPView = ({ location, data }) => {
               featureCollection={stateMapData}
               height={NSSP_MAP_HEIGHTS.state}
               projectionKind="state"
+              glowOnHover
               onFeatureClick={handleCountyClick}
               isFeatureClickable={isCountyClickable}
               getFeatureKey={(feature) => feature.properties?.GEOID}

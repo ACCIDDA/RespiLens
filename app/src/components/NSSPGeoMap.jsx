@@ -7,6 +7,9 @@ const MAP_PADDING = {
   usa: 24,
   state: 72,
 };
+const HOVER_OUTLINE = "#fff";
+const HOVER_OUTLINE_WIDTH = 2.5;
+const HOVER_GLOW = "drop-shadow(0 0 3px rgb(255 255 255 / 90%))";
 
 // `displayHeight`: a CSS height to fit the map into (it keeps its aspect
 // ratio, centred); by default it takes its natural height at full width
@@ -21,8 +24,10 @@ const NSSPGeoMap = ({
   getFeatureLabel,
   getFeatureFill,
   getFeatureCallout,
+  glowOnHover = false,
 }) => {
   const [activeCalloutKey, setActiveCalloutKey] = useState(null);
+  const [hoveredFeatureKey, setHoveredFeatureKey] = useState(null);
   const pathGenerator = useMemo(() => {
     if (!featureCollection?.features?.length) {
       return null;
@@ -41,6 +46,18 @@ const NSSPGeoMap = ({
 
     return geoPath(projection);
   }, [featureCollection, height, projectionKind]);
+
+  const featurePaths = useMemo(
+    () =>
+      pathGenerator
+        ? featureCollection.features.map((feature) => ({
+            feature,
+            key: getFeatureKey(feature),
+            pathData: pathGenerator(feature),
+          }))
+        : [],
+    [featureCollection, getFeatureKey, pathGenerator],
+  );
 
   const featureCallouts = useMemo(() => {
     if (!pathGenerator || !getFeatureCallout) {
@@ -77,6 +94,12 @@ const NSSPGeoMap = ({
     return null;
   }
 
+  const glowingKey = hoveredFeatureKey ?? activeCalloutKey;
+  const glowingPath =
+    glowOnHover && glowingKey != null
+      ? featurePaths.find(({ key }) => key === glowingKey)?.pathData
+      : null;
+
   return (
     <svg
       viewBox={`0 0 ${MAP_WIDTH} ${height}`}
@@ -84,8 +107,7 @@ const NSSPGeoMap = ({
       role="img"
       aria-label="Interactive geographic map"
     >
-      {featureCollection.features.map((feature) => {
-        const pathData = pathGenerator(feature);
+      {featurePaths.map(({ feature, key, pathData }) => {
         if (!pathData) {
           return null;
         }
@@ -94,14 +116,12 @@ const NSSPGeoMap = ({
         const isClickable = isFeatureClickable
           ? isFeatureClickable(feature)
           : true;
-        const featureKey = getFeatureKey(feature);
-
         return (
           <path
-            key={featureKey}
+            key={key}
             d={pathData}
             fill={
-              activeCalloutKey === featureKey
+              activeCalloutKey === key
                 ? NSSP_MAP_COLORS.hover
                 : getFeatureFill(feature)
             }
@@ -119,18 +139,35 @@ const NSSPGeoMap = ({
             onMouseEnter={(event) => {
               if (isClickable) {
                 event.currentTarget.style.fill = NSSP_MAP_COLORS.hover;
+                if (glowOnHover) setHoveredFeatureKey(key);
               }
             }}
             onMouseLeave={(event) => {
               // Back to the fill attribute, which follows the data (a fill
               // kept here would hide its later changes)
               event.currentTarget.style.fill = "";
+              if (glowOnHover) setHoveredFeatureKey(null);
             }}
           >
             <title>{label}</title>
           </path>
         );
       })}
+
+      {glowingPath && (
+        // Keep the glow above adjacent borders and out of the hit area.
+        <path
+          d={glowingPath}
+          fill="none"
+          stroke={HOVER_OUTLINE}
+          strokeWidth={HOVER_OUTLINE_WIDTH}
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
+          aria-hidden="true"
+          style={{ filter: HOVER_GLOW }}
+        />
+      )}
 
       {featureCallouts.map(
         // `color`: an optional fill for the label (white text on it)
@@ -140,6 +177,7 @@ const NSSPGeoMap = ({
             ? isFeatureClickable(feature)
             : true;
           const isActive = activeCalloutKey === key;
+          const isGlowing = glowOnHover && isActive;
           const fill = isActive
             ? NSSP_MAP_COLORS.hover
             : getFeatureFill(feature);
@@ -204,10 +242,15 @@ const NSSPGeoMap = ({
                 height={32}
                 rx={16}
                 fill={color ?? fill}
-                stroke={color ?? NSSP_MAP_COLORS.outline}
-                strokeWidth={1.5}
+                stroke={
+                  isGlowing ? HOVER_OUTLINE : (color ?? NSSP_MAP_COLORS.outline)
+                }
+                strokeWidth={isGlowing ? HOVER_OUTLINE_WIDTH : 1.5}
                 vectorEffect="non-scaling-stroke"
-                style={{ transition: "fill 150ms ease" }}
+                style={{
+                  transition: "fill 150ms ease",
+                  filter: isGlowing ? HOVER_GLOW : undefined,
+                }}
               />
               <text
                 x={x}

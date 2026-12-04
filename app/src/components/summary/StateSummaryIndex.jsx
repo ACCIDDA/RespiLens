@@ -24,7 +24,7 @@ import {
 import { STATE_OPTIONS, SUMMARY_STATES } from "./summaryStates";
 
 // States with MetroCast forecasts also get health-district charts
-const DISTRICT_COLOR = "#5f8fda";
+const DISTRICT_COLOR = "#b0c7e9";
 const STATE_COLOR = NSSP_MAP_COLORS.base;
 
 const Swatch = ({ color, label }) => (
@@ -105,6 +105,7 @@ const StateSummaryIndex = () => {
                   featureCollection={data.states}
                   height={NSSP_MAP_HEIGHTS.usa}
                   projectionKind="usa"
+                  glowOnHover
                   getFeatureKey={(f) => f.properties.GEOID}
                   getFeatureLabel={(f) =>
                     `${f.properties.NAME}${hasDistricts(f.properties.STUSAB) ? " (with health districts)" : ""}`
@@ -126,7 +127,7 @@ const StateSummaryIndex = () => {
                   <Swatch color={STATE_COLOR} label="Statewide forecasts" />
                   <Swatch
                     color={DISTRICT_COLOR}
-                    label="Also health districts (MetroCast)"
+                    label="Statewide + health districts (MetroCast)"
                   />
                 </Group>
                 {/* Not on the map's projection */}
