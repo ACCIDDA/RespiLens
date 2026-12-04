@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { normalizeCountyBasename } from "../../utils/nsspGeo";
 import Plot from "react-plotly.js";
 import {
@@ -12,7 +12,10 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import NSSPGeoMap from "../NSSPGeoMap";
-import SummaryPlotDownload from "./SummaryPlotDownload";
+import SummaryPlotDownload, {
+  SummaryDownloadButton,
+} from "./SummaryPlotDownload";
+import { downloadSummaryMapPng } from "./downloadSummaryMapPng";
 import {
   NSSP_MAP_COLORS,
   NSSP_MAP_HEIGHTS,
@@ -106,6 +109,8 @@ const SummaryComparison = ({
   const [when, setWhen] = useState("0");
   const [selected, setSelected] = useState(null);
   const [expanded, setExpanded] = useState(!collapsible);
+  const mapRef = useRef(null);
+  const [mapDownloadError, setMapDownloadError] = useState(false);
   const { index, weeks } = WHEN.find((w) => String(w.index) === when);
   const observedWeek = shiftDateStringByDays(date, -7);
   const weekLabel = (n) =>
@@ -376,6 +381,31 @@ const SummaryComparison = ({
     </SummaryPlotDownload>
   );
   const legendEdges = PALETTE.map((_, i) => format((max * i) / PALETTE.length));
+  const mapTitle =
+    projection === "usa"
+      ? "National comparison map"
+      : "District comparison map";
+  const handleMapDownload = async () => {
+    const map = mapRef.current?.querySelector("svg");
+    if (!map) return;
+
+    const mapWeek = shiftDateStringByDays(observedWeek, 7 * weeks);
+    const period = weeks ? `Forecast ${ahead(weeks, true)}` : "Reported";
+    setMapDownloadError(false);
+    try {
+      await downloadSummaryMapPng(map, {
+        filename: `${filename} ${peers} map ${axisTitle} ${period} ${mapWeek}`,
+        title: mapTitle,
+        subtitle: `${axisTitle} · ${period}, week ending ${mapWeek}`,
+        legend: [
+          ...PALETTE.map((color, i) => ({ color, label: legendEdges[i] })),
+          { color: NSSP_MAP_COLORS.unavailable, label: "No data" },
+        ],
+      });
+    } catch {
+      setMapDownloadError(true);
+    }
+  };
 
   return (
     <Stack gap="xs">
@@ -412,32 +442,50 @@ const SummaryComparison = ({
       </Group>
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
         <div>
-          <NSSPGeoMap
-            featureCollection={geo}
-            height={NSSP_MAP_HEIGHTS[projection]}
-            projectionKind={projection}
-            featureInsets={
-              projection === "usa" ? SUMMARY_US_MAP_INSETS : undefined
-            }
-            getFeatureKey={(f) => f.properties.GEOID}
-            getFeatureLabel={(f) =>
-              names[featureRow(f)] ? describe(featureRow(f)) : f.properties.NAME
-            }
-            getFeatureFill={fill}
-            isFeatureClickable={(f) => Boolean(rows[featureRow(f)])}
-            onFeatureClick={(f) => setSelected(featureRow(f))}
-            getFeatureCallout={(f) =>
-              projection === "usa" && [focus, selected].includes(featureRow(f))
-                ? {
-                    label: featureRow(f),
-                    offset: featureRow(f) === "PR" ? [0, -32] : [0, 0],
-                    // Same color as the state's dot in the text and charts
-                    color:
-                      featureRow(f) === focus ? FOCUS_COLOR : SELECTED_COLOR,
-                  }
-                : null
-            }
-          />
+          {geo?.features?.length > 0 && (
+            <Group gap="xs" justify="flex-end">
+              {mapDownloadError && (
+                <Text size="xs" c="red" role="alert">
+                  Could not download the map. Try again.
+                </Text>
+              )}
+              <SummaryDownloadButton
+                label={mapTitle.toLowerCase()}
+                onClick={handleMapDownload}
+              />
+            </Group>
+          )}
+          <div ref={mapRef}>
+            <NSSPGeoMap
+              featureCollection={geo}
+              height={NSSP_MAP_HEIGHTS[projection]}
+              projectionKind={projection}
+              featureInsets={
+                projection === "usa" ? SUMMARY_US_MAP_INSETS : undefined
+              }
+              getFeatureKey={(f) => f.properties.GEOID}
+              getFeatureLabel={(f) =>
+                names[featureRow(f)]
+                  ? describe(featureRow(f))
+                  : f.properties.NAME
+              }
+              getFeatureFill={fill}
+              isFeatureClickable={(f) => Boolean(rows[featureRow(f)])}
+              onFeatureClick={(f) => setSelected(featureRow(f))}
+              getFeatureCallout={(f) =>
+                projection === "usa" &&
+                [focus, selected].includes(featureRow(f))
+                  ? {
+                      label: featureRow(f),
+                      offset: featureRow(f) === "PR" ? [0, -32] : [0, 0],
+                      // Same color as the state's dot in the text and charts
+                      color:
+                        featureRow(f) === focus ? FOCUS_COLOR : SELECTED_COLOR,
+                    }
+                  : null
+              }
+            />
+          </div>
         </div>
         <Stack gap={4}>
           {focus && (
