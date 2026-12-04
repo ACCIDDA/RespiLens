@@ -12,7 +12,11 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import NSSPGeoMap from "../NSSPGeoMap";
-import { NSSP_MAP_COLORS, NSSP_MAP_HEIGHTS } from "../../utils/nsspMap";
+import {
+  NSSP_MAP_COLORS,
+  NSSP_MAP_HEIGHTS,
+  SUMMARY_US_MAP_INSETS,
+} from "../../utils/nsspMap";
 import {
   PLOT_CONFIG,
   getBaseChartLayout,
@@ -401,6 +405,9 @@ const SummaryComparison = ({
             featureCollection={geo}
             height={NSSP_MAP_HEIGHTS[projection]}
             projectionKind={projection}
+            featureInsets={
+              projection === "usa" ? SUMMARY_US_MAP_INSETS : undefined
+            }
             getFeatureKey={(f) => f.properties.GEOID}
             getFeatureLabel={(f) =>
               names[featureRow(f)] ? describe(featureRow(f)) : f.properties.NAME
@@ -412,7 +419,7 @@ const SummaryComparison = ({
               projection === "usa" && [focus, selected].includes(featureRow(f))
                 ? {
                     label: featureRow(f),
-                    offset: [0, 0],
+                    offset: featureRow(f) === "PR" ? [0, -32] : [0, 0],
                     // Same color as the state's dot in the text and charts
                     color:
                       featureRow(f) === focus ? FOCUS_COLOR : SELECTED_COLOR,

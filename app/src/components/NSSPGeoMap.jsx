@@ -10,14 +10,17 @@ const MAP_PADDING = {
 const HOVER_OUTLINE = "#fff";
 const HOVER_OUTLINE_WIDTH = 2.5;
 const HOVER_GLOW = "drop-shadow(0 0 3px rgb(255 255 255 / 90%))";
+const MAP_LABEL_FONT = { fontSize: 15, fontWeight: 700 };
 
 // `displayHeight`: a CSS height to fit the map into (it keeps its aspect
 // ratio, centred); by default it takes its natural height at full width
+// `featureInsets`: projection extents in SVG coordinates, keyed by feature key
 const NSSPGeoMap = ({
   featureCollection,
   height,
   displayHeight = "auto",
   projectionKind,
+  featureInsets,
   onFeatureClick,
   isFeatureClickable,
   getFeatureKey,
@@ -47,30 +50,31 @@ const NSSPGeoMap = ({
     return geoPath(projection);
   }, [featureCollection, height, projectionKind]);
 
-  const featurePaths = useMemo(
-    () =>
-      pathGenerator
-        ? featureCollection.features.map((feature) => ({
-            feature,
-            key: getFeatureKey(feature),
-            pathData: pathGenerator(feature),
-          }))
-        : [],
-    [featureCollection, getFeatureKey, pathGenerator],
-  );
+  const featurePaths = useMemo(() => {
+    if (!pathGenerator) return [];
+
+    return featureCollection.features.map((feature) => {
+      const key = getFeatureKey(feature);
+      const inset = featureInsets?.[key];
+      const project = inset
+        ? geoPath(geoMercator().fitExtent(inset, feature))
+        : pathGenerator;
+      return { feature, key, inset, project, pathData: project(feature) };
+    });
+  }, [featureCollection, featureInsets, getFeatureKey, pathGenerator]);
 
   const featureCallouts = useMemo(() => {
-    if (!pathGenerator || !getFeatureCallout) {
+    if (!getFeatureCallout) {
       return [];
     }
 
-    return featureCollection.features.flatMap((feature) => {
+    return featurePaths.flatMap(({ feature, key, project }) => {
       const callout = getFeatureCallout(feature);
       if (!callout) {
         return [];
       }
 
-      const [originX, originY] = pathGenerator.centroid(feature);
+      const [originX, originY] = project.centroid(feature);
       if (!Number.isFinite(originX) || !Number.isFinite(originY)) {
         return [];
       }
@@ -80,7 +84,7 @@ const NSSPGeoMap = ({
         {
           ...callout,
           feature,
-          key: getFeatureKey(feature),
+          key,
           originX,
           originY,
           x: originX + offsetX,
@@ -88,7 +92,7 @@ const NSSPGeoMap = ({
         },
       ];
     });
-  }, [featureCollection, getFeatureCallout, getFeatureKey, pathGenerator]);
+  }, [featurePaths, getFeatureCallout]);
 
   if (!featureCollection?.features?.length || !pathGenerator) {
     return null;
@@ -104,10 +108,10 @@ const NSSPGeoMap = ({
     <svg
       viewBox={`0 0 ${MAP_WIDTH} ${height}`}
       style={{ width: "100%", height: displayHeight, display: "block" }}
-      role="img"
+      role={featureInsets ? "group" : "img"}
       aria-label="Interactive geographic map"
     >
-      {featurePaths.map(({ feature, key, pathData }) => {
+      {featurePaths.map(({ feature, key, inset, pathData }) => {
         if (!pathData) {
           return null;
         }
@@ -116,41 +120,93 @@ const NSSPGeoMap = ({
         const isClickable = isFeatureClickable
           ? isFeatureClickable(feature)
           : true;
-        return (
+        const cursor = isClickable ? "pointer" : "not-allowed";
+        const isInsetHovered = inset && hoveredFeatureKey === key;
+        const activate = () => {
+          if (isClickable) onFeatureClick(feature);
+        };
+        const shape = (
           <path
             key={key}
             d={pathData}
             fill={
-              activeCalloutKey === key
+              activeCalloutKey === key || isInsetHovered
                 ? NSSP_MAP_COLORS.hover
                 : getFeatureFill(feature)
             }
             stroke={NSSP_MAP_COLORS.outline}
             strokeWidth={0.8}
-            style={{
-              cursor: isClickable ? "pointer" : "not-allowed",
-              transition: "fill 150ms ease",
-            }}
-            onClick={() => {
-              if (isClickable) {
-                onFeatureClick(feature);
-              }
-            }}
-            onMouseEnter={(event) => {
-              if (isClickable) {
-                event.currentTarget.style.fill = NSSP_MAP_COLORS.hover;
-                if (glowOnHover) setHoveredFeatureKey(key);
-              }
-            }}
-            onMouseLeave={(event) => {
-              // Back to the fill attribute, which follows the data (a fill
-              // kept here would hide its later changes)
-              event.currentTarget.style.fill = "";
-              if (glowOnHover) setHoveredFeatureKey(null);
-            }}
+            style={{ cursor, transition: "fill 150ms ease" }}
+            onClick={inset ? undefined : activate}
+            onMouseEnter={
+              inset
+                ? undefined
+                : (event) => {
+                    if (isClickable) {
+                      event.currentTarget.style.fill = NSSP_MAP_COLORS.hover;
+                      if (glowOnHover) setHoveredFeatureKey(key);
+                    }
+                  }
+            }
+            onMouseLeave={
+              inset
+                ? undefined
+                : (event) => {
+                    // Clear the inline fill so the data can drive it again.
+                    event.currentTarget.style.fill = "";
+                    if (glowOnHover) setHoveredFeatureKey(null);
+                  }
+            }
           >
             <title>{label}</title>
           </path>
+        );
+
+        if (!inset) return shape;
+
+        const [[left, top], [right, bottom]] = inset;
+        return (
+          <g
+            key={key}
+            role={isClickable ? "button" : undefined}
+            tabIndex={isClickable ? 0 : undefined}
+            aria-label={label}
+            style={{ cursor }}
+            onClick={activate}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                activate();
+              }
+            }}
+            onMouseEnter={() => {
+              if (isClickable) setHoveredFeatureKey(key);
+            }}
+            onMouseLeave={() => setHoveredFeatureKey(null)}
+            onFocus={() => {
+              if (isClickable) setActiveCalloutKey(key);
+            }}
+            onBlur={() => setActiveCalloutKey(null)}
+          >
+            <rect
+              x={left - 6}
+              y={top - 4}
+              width={right - left + 12}
+              height={bottom - top + 32}
+              fill="transparent"
+            />
+            {shape}
+            <text
+              x={(left + right) / 2}
+              y={bottom + 16}
+              textAnchor="middle"
+              fill="currentColor"
+              {...MAP_LABEL_FONT}
+              pointerEvents="none"
+            >
+              {feature.properties.NAME}
+            </text>
+          </g>
         );
       })}
 
@@ -258,8 +314,7 @@ const NSSPGeoMap = ({
                 dy="0.35em"
                 textAnchor="middle"
                 fill={color ? "#ffffff" : "#172033"}
-                fontSize={15}
-                fontWeight={700}
+                {...MAP_LABEL_FONT}
                 pointerEvents="none"
               >
                 {label}

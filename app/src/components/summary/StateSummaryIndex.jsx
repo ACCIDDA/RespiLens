@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Badge,
-  Button,
   Container,
   Group,
   Paper,
@@ -19,6 +18,7 @@ import { fetchNsspStatesGeoJson } from "../../utils/nsspGeo";
 import {
   NSSP_MAP_COLORS,
   NSSP_MAP_HEIGHTS,
+  SUMMARY_US_MAP_INSETS,
   getNsspUsFeatureCallout,
 } from "../../utils/nsspMap";
 import { STATE_OPTIONS, SUMMARY_STATES } from "./summaryStates";
@@ -105,6 +105,7 @@ const StateSummaryIndex = () => {
                   featureCollection={data.states}
                   height={NSSP_MAP_HEIGHTS.usa}
                   projectionKind="usa"
+                  featureInsets={SUMMARY_US_MAP_INSETS}
                   glowOnHover
                   getFeatureKey={(f) => f.properties.GEOID}
                   getFeatureLabel={(f) =>
@@ -122,18 +123,12 @@ const StateSummaryIndex = () => {
                   getFeatureCallout={getNsspUsFeatureCallout}
                 />
               )}
-              <Group justify="space-between" wrap="wrap">
-                <Group gap="md">
-                  <Swatch color={STATE_COLOR} label="Statewide forecasts" />
-                  <Swatch
-                    color={DISTRICT_COLOR}
-                    label="Statewide + health districts (MetroCast)"
-                  />
-                </Group>
-                {/* Not on the map's projection */}
-                <Button variant="default" size="xs" onClick={() => open("PR")}>
-                  Puerto Rico
-                </Button>
+              <Group gap="md">
+                <Swatch color={STATE_COLOR} label="Statewide forecasts" />
+                <Swatch
+                  color={DISTRICT_COLOR}
+                  label="Statewide + health districts (MetroCast)"
+                />
               </Group>
             </Stack>
           </Paper>
