@@ -9,11 +9,14 @@ import {
   Badge,
   Container,
   Grid,
-  Paper,
+  Modal,
   TableOfContents,
 } from "@mantine/core";
+import { useState } from "react";
 import { IconBrandGithub, IconWorld } from "@tabler/icons-react";
 import Seo from "./Seo";
+import FundingAcknowledgment from "./FundingAcknowledgment";
+import { ACCIDDA } from "../config/branding";
 import { NavigationHelp } from "./KeyboardShortcutsModal";
 
 // Two type sizes only: section headings and body text. Every section heading
@@ -53,6 +56,27 @@ const Deployment = ({ badge, color, repo, site }) => (
     </Group>
   </List.Item>
 );
+
+// Chart navigation help (mouse and keyboard), in an overlay
+const NavigationHelpLink = () => {
+  const [opened, setOpened] = useState(false);
+  return (
+    <>
+      <Anchor component="button" type="button" onClick={() => setOpened(true)}>
+        Keyboard and mouse shortcuts
+      </Anchor>
+      <Modal
+        opened={opened}
+        onClose={() => setOpened(false)}
+        title="Navigating the charts"
+        size="lg"
+        centered
+      >
+        <NavigationHelp size="md" />
+      </Modal>
+    </>
+  );
+};
 
 // Header type size, and the cap height of the system font at that size
 const HEADER_SIZE = 44;
@@ -99,14 +123,14 @@ const AboutPage = () => (
                 by
               </Text>
               <Anchor
-                href="https://www.accidda.org"
+                href={ACCIDDA.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="respilens-accidda-logo"
+                className="respilens-partner-logo"
               >
                 <Image
-                  src="/accidda-logo.png"
-                  alt="ACCIDDA"
+                  src={ACCIDDA.logo}
+                  alt={ACCIDDA.name}
                   h={HEADER_CAP}
                   w="auto"
                   fit="contain"
@@ -144,55 +168,6 @@ const AboutPage = () => (
           {/* Bottom room lets the last sections scroll up to the top, so
               the contents highlight follows a click on them */}
           <Stack gap="xl" maw={720} pb="35vh">
-            {/* Funding shout-out. Insight Net logo = "IN logo basic no
-                words" from InsightNet-US/Insight-Net-Resources
-                (Communications/IN Logos). */}
-            <Paper withBorder radius="md" p="md">
-              <Group gap="md" align="center" wrap="nowrap">
-                <ExternalLink
-                  href="https://insightnet.us"
-                  style={{ flex: "0 0 auto" }}
-                >
-                  <Image
-                    src="/insight-net-logo.png"
-                    alt="Insight Net"
-                    w={80}
-                    h="auto"
-                  />
-                </ExternalLink>
-                <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
-                  <Text>
-                    RespiLens is an open-source project funded by the CDC’s{" "}
-                    <ExternalLink href="https://www.cdc.gov/forecast-outbreak-analytics/about/index.html">
-                      Center for Forecasting and Outbreak Analytics
-                    </ExternalLink>{" "}
-                    as part of{" "}
-                    <ExternalLink href="https://www.cdc.gov/insight-net/php/about/index.html">
-                      Insight Net
-                    </ExternalLink>
-                    , through cooperative agreement CDC-RFA-FT-23-0069.
-                  </Text>
-                  <Text>
-                    It is built and maintained by{" "}
-                    <ExternalLink href="https://www.accidda.org">
-                      ACCIDDA
-                    </ExternalLink>
-                    , the Atlantic Coast Center for Infectious Disease Dynamics
-                    and Analytics, particularly by Emily Przykucki and{" "}
-                    <ExternalLink href="https://josephlemaitre.com">
-                      Joseph Lemaitre
-                    </ExternalLink>{" "}
-                    (UNC Chapel Hill).
-                  </Text>
-                  <Text size="xs" c="dimmed">
-                    Its contents are solely the responsibility of the authors
-                    and do not necessarily represent the official views of the
-                    Centers for Disease Control and Prevention.
-                  </Text>
-                </Stack>
-              </Group>
-            </Paper>
-
             <Stack gap="sm">
               <Text>
                 RespiLens is a responsive web app to visualize respiratory
@@ -209,6 +184,10 @@ const AboutPage = () => (
                 </List.Item>
                 <List.Item>Multi date, target, and model comparison</List.Item>
                 <List.Item>the Forecastle game!</List.Item>
+                <List.Item>
+                  <NavigationHelpLink /> on every chart (press ? on a chart
+                  page)
+                </List.Item>
                 <List.Item>
                   Forecast Checker: a safe visualization tool for your own data
                 </List.Item>
@@ -234,6 +213,7 @@ const AboutPage = () => (
                   original work.
                 </strong>
               </Text>
+              <FundingAcknowledgment />
               <Text>
                 If RespiLens is useful, or not, or for any comment,{" "}
                 <Anchor href="mailto:jo.lemaitresamra@gmail.com">
@@ -315,14 +295,6 @@ const AboutPage = () => (
                   site="staging.respilens.com"
                 />
               </List>
-            </Section>
-
-            <Section title="Navigating the charts">
-              <Text c="dimmed">
-                On chart pages. Press ? (or the red info button) there to bring
-                this list up.
-              </Text>
-              <NavigationHelp size="md" maw={480} />
             </Section>
           </Stack>
         </Grid.Col>

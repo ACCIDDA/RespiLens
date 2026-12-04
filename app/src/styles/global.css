@@ -489,14 +489,14 @@ body {
   color: var(--mantine-color-blue-7);
 }
 
-/* The ACCIDDA wordmark's navy letters vanish on a dark background, so in
-   dark mode it sits on a white chip */
-.respilens-accidda-logo {
+/* Partner logos (ACCIDDA, Insight Net) have navy letters that vanish on a
+   dark background, so in dark mode they sit on a white chip */
+.respilens-partner-logo {
   display: inline-flex;
   border-radius: 6px;
 }
 
-[data-mantine-color-scheme="dark"] .respilens-accidda-logo {
+[data-mantine-color-scheme="dark"] .respilens-partner-logo {
   background: #fff;
   padding: 4px 8px;
 }

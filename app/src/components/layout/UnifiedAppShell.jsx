@@ -1,6 +1,8 @@
 import { AppShell, Burger, Group, Overlay } from "@mantine/core";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
+import { useLocation } from "react-router-dom";
 import SidebarNav, { BrandLink } from "./SidebarNav";
+import SiteFooter from "../SiteFooter";
 
 // Sidebar-only shell: all navigation (site sections, the forecast datasets
 // and views, About) lives in the sidebar. Phones get a slim bar with a
@@ -10,6 +12,9 @@ const UnifiedAppShell = ({ children }) => {
     useDisclosure();
   // Mantine's "sm" breakpoint (48em): below it the sidebar becomes a drawer
   const isMobile = useMediaQuery("(max-width: 48em)");
+  // About carries the full acknowledgment instead
+  const { pathname } = useLocation();
+  const showFooter = pathname.replace(/\/+$/, "") !== "/about";
 
   return (
     <AppShell
@@ -58,7 +63,12 @@ const UnifiedAppShell = ({ children }) => {
         />
       )}
 
-      <AppShell.Main>{children}</AppShell.Main>
+      {/* Main fills the window; the page takes the room above the footer,
+          so on short pages the footer still sits at the bottom */}
+      <AppShell.Main style={{ display: "flex", flexDirection: "column" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+        {showFooter && <SiteFooter />}
+      </AppShell.Main>
     </AppShell>
   );
 };
