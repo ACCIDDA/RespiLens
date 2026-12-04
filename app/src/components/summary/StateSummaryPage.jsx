@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Accordion,
   Alert,
@@ -29,6 +29,7 @@ import {
 import {
   IconAdjustmentsHorizontal,
   IconAlertTriangle,
+  IconArrowLeft,
   IconChevronLeft,
   IconChevronRight,
   IconCircleCheck,
@@ -1431,6 +1432,16 @@ const StateSummaryPage = () => {
         <Stack gap="xl">
           <Group justify="space-between" align="flex-end" wrap="wrap">
             <div>
+              <Anchor
+                component={Link}
+                to="/summary"
+                size="sm"
+                mb={4}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <IconArrowLeft size={16} aria-hidden="true" />
+                Back to US map
+              </Anchor>
               <Group gap="xs">
                 <Title order={1}>{title}</Title>
                 <Badge variant="filled" color="red">
