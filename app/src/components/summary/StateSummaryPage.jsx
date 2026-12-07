@@ -1,5 +1,12 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Accordion,
   Alert,
@@ -29,10 +36,12 @@ import {
 import {
   IconAdjustmentsHorizontal,
   IconAlertTriangle,
+  IconArrowLeft,
   IconChevronLeft,
   IconChevronRight,
   IconCircleCheck,
   IconClock,
+  IconDownload,
   IconMail,
   IconMapPin,
 } from "@tabler/icons-react";
@@ -60,6 +69,8 @@ import {
   REFERENCE_COLOR,
   StateComparison,
 } from "./SummaryComparison";
+import SummaryPlotDownload from "./SummaryPlotDownload";
+import { downloadDistrictForecastsPdf } from "./downloadDistrictForecastsPdf";
 import { getModelColor } from "../../config";
 import { STATE_OPTIONS, SUMMARY_STATES } from "./summaryStates";
 import { shiftDateStringByDays as shift } from "../../constants/chart";
@@ -739,6 +750,7 @@ const SummaryPlot = ({ bounds, seasonEnd, ...props }) => {
   return (
     <MetroPlotCard
       {...props}
+      legendForExport
       // Only where MetroCast drew some: the others would say they have none
       showSampleTrajectories={
         props.showSampleTrajectories &&
@@ -796,6 +808,7 @@ const MetroCastSwitches = ({
 // map shapes, for the comparisons with other states and between districts
 const DiseasePanel = ({
   section,
+  stateCode,
   chartProps,
   compare,
   setShowSeasonQuantiles,
@@ -821,6 +834,25 @@ const DiseasePanel = ({
   };
   const sentences = section.brief.filter(Boolean);
   const subs = section.subLocations;
+  const forecastDate = chartProps.selectedDates[0];
+  const filename = `summary ${stateCode} ${section.key} ${forecastDate}`;
+  const districtGrid = useRef(null);
+  const [pdfStatus, setPdfStatus] = useState("idle");
+  const handleDistrictDownload = async () => {
+    if (!districtGrid.current) return;
+    setPdfStatus("loading");
+    try {
+      await downloadDistrictForecastsPdf(districtGrid.current.children, subs, {
+        stateName: SUMMARY_STATES[stateCode].name,
+        date: forecastDate,
+        filename: `${filename} metrocast district forecasts`,
+        colorScheme: chartProps.colorScheme,
+      });
+      setPdfStatus("idle");
+    } catch {
+      setPdfStatus("error");
+    }
+  };
   const compareTitle = "National comparison";
   const briefTitle = "Comparison with last season";
   const subsTitle = `Local forecasts in ${subs?.length} health district${subs?.length === 1 ? "" : "s"}`;
@@ -917,7 +949,11 @@ const DiseasePanel = ({
             sources={[section.source]}
             updated={updated}
           >
-            <StateComparison {...compare} geo={compare.geo.states} />
+            <StateComparison
+              {...compare}
+              geo={compare.geo.states}
+              filename={filename}
+            />
           </Section>
         )}
         {section.charts.map((chart) => (
@@ -939,14 +975,19 @@ const DiseasePanel = ({
               </SimpleGrid>
             )}
             {switches([chart.data])}
-            <SummaryPlot
-              {...chartProps}
-              locationData={chart.data}
-              selectedTarget={chart.target}
-              selectedModels={chart.models}
-              extraTraces={chart.extraTraces}
-              bounds={chart.bounds}
-            />
+            <SummaryPlotDownload
+              label={chart.title}
+              filename={`${filename} ${chart.title}`}
+            >
+              <SummaryPlot
+                {...chartProps}
+                locationData={chart.data}
+                selectedTarget={chart.target}
+                selectedModels={chart.models}
+                extraTraces={chart.extraTraces}
+                bounds={chart.bounds}
+              />
+            </SummaryPlotDownload>
           </Section>
         ))}
         {subs?.length > 0 && (
@@ -957,11 +998,35 @@ const DiseasePanel = ({
             updated={updated}
           >
             {compare?.day && (
-              <DistrictComparison {...compare} geo={compare.geo.counties} />
+              <DistrictComparison
+                {...compare}
+                geo={compare.geo.counties}
+                filename={filename}
+              />
             )}
-            {switches(subs.map((l) => l.data))}
+            <Group justify="space-between" gap="xs">
+              {switches(subs.map((l) => l.data))}
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconDownload size={16} />}
+                loading={pdfStatus === "loading"}
+                onClick={handleDistrictDownload}
+              >
+                Download district forecasts as PDF
+              </Button>
+            </Group>
+            {pdfStatus === "error" && (
+              <Text size="xs" c="red" role="alert">
+                Could not download the district forecasts. Try again.
+              </Text>
+            )}
             {/* At most 3 per row, taller than the MetroCast page's tiles */}
-            <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="md">
+            <SimpleGrid
+              ref={districtGrid}
+              cols={{ base: 1, xs: 2, md: 3 }}
+              spacing="md"
+            >
               {subs.map((l) => (
                 <Box key={l.key} style={{ minWidth: 0, position: "relative" }}>
                   <SummaryPlot
@@ -1408,6 +1473,16 @@ const StateSummaryPage = () => {
         <Stack gap="xl">
           <Group justify="space-between" align="flex-end" wrap="wrap">
             <div>
+              <Anchor
+                component={Link}
+                to="/summary"
+                size="sm"
+                mb={4}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <IconArrowLeft size={16} aria-hidden="true" />
+                Back to US map
+              </Anchor>
               <Group gap="xs">
                 <Title order={1}>{title}</Title>
                 <Badge variant="filled" color="red">
@@ -1500,17 +1575,16 @@ const StateSummaryPage = () => {
 
           <Alert
             variant="light"
-            color="red"
+            color="yellow"
             icon={<IconAlertTriangle size={18} />}
             py="xs"
-            // Red throughout, not only the icon as the theme's alerts are
             styles={{
               root: {
-                background: "var(--mantine-color-red-light)",
-                borderColor: "var(--mantine-color-red-outline)",
+                background: "var(--mantine-color-yellow-light)",
+                borderColor: "var(--mantine-color-yellow-outline)",
               },
               message: {
-                color: "var(--mantine-color-red-light-color)",
+                color: "var(--mantine-color-yellow-light-color)",
                 fontWeight: 500,
               },
             }}
@@ -1549,6 +1623,7 @@ const StateSummaryPage = () => {
                 <Tabs.Panel key={section.key} value={section.key}>
                   <DiseasePanel
                     section={section}
+                    stateCode={stateCode}
                     chartProps={chartProps}
                     setShowSeasonQuantiles={setShowSeasonQuantiles}
                     setShowSamples={setShowSamples}
