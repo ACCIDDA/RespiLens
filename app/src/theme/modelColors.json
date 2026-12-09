@@ -55,6 +55,7 @@
   "DMAPRIME-RF": { "color": "#9467bd", "marker": "square" },
   "Emory-EpiRSI": { "color": "#d4a017" },
   "Epistorm-Ensemble_Flu": { "color": "#37717f", "marker": "square" },
+  "EvaBAV-XR": { "color": "#9467bd", "marker": "diamond" },
   "FluCast-SeasonalRidge": { "color": "#8c564b", "marker": "square" },
   "FluSight-HJudge_ensemble": { "color": "#3f51b5", "dashed": true },
   "FluSight-base_seasonal": { "color": "#d62728", "dashed": true },
