@@ -125,6 +125,7 @@
   "NEU_ISI-FluBcast": { "color": "#b48ede" },
   "NIH-Flu_ARIMA": { "color": "#b35900" },
   "NU-EMBERS": { "color": "#d926a9", "marker": "square" },
+  "NU-EMBERS_MELT": { "color": "#5b2a86", "marker": "square", "dashed": true },
   "NU-FLARE": { "color": "#b48ede", "marker": "square" },
   "NU-PGF_FLUH": { "color": "#b35900", "marker": "square" },
   "NU_Baselines-logrw": { "color": "#7fb800", "marker": "square", "dashed": true },
