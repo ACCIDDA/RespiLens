@@ -199,7 +199,7 @@
   "epiENGAGE-ensemble_mean": { "color": "#17becf" },
   "epiENGAGE-ensemble_short": { "color": "#0d8ae6" },
   "epiENGAGE-lop_norm": { "color": "#3f51b5" },
-  "epiENGAGE-renewal_rt": { "color": "#b35900", "dashed": true },
+  "epiENGAGE-renewal_rt": { "color": "#b35900" },
   "epiforecasts-dyngam": { "color": "#ff7f0e" },
   "fjordhest-ensemble": { "color": "#bcbd22" },
   "fonz-wardweather": { "color": "#0b6e4f" },
