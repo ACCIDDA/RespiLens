@@ -1,0 +1,70 @@
+.container {
+  container: nssp-view / inline-size;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
+}
+
+.plotFrame {
+  position: relative;
+}
+
+.plotFrame .plotToggle {
+  display: none;
+}
+
+@container nssp-view (min-width: 56rem) {
+  .layout[data-split] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .layout[data-plot-expanded] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
+    column-gap: 0;
+  }
+
+  .layout[data-split] .plotFrame {
+    padding-inline-end: 2rem;
+  }
+
+  .plotFrame .plotToggle {
+    display: inline-flex;
+    position: absolute;
+    inset-inline-end: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1;
+  }
+
+  .layout[data-split] .mapPanel {
+    display: flex;
+    justify-content: flex-end;
+    overflow: clip;
+  }
+
+  .layout[data-split] .mapPanel > * {
+    flex: 0 0 calc((100cqw - var(--mantine-spacing-lg)) / 2);
+    min-width: 0;
+  }
+
+  .layout[data-plot-expanded] .mapPanel {
+    pointer-events: none;
+    visibility: hidden;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .layout[data-split] {
+      transition:
+        grid-template-columns 240ms ease,
+        column-gap 240ms ease;
+    }
+
+    .layout[data-plot-expanded] .mapPanel {
+      transition: visibility 0s 240ms;
+    }
+  }
+}

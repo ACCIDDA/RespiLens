@@ -151,6 +151,7 @@ export const MetroPlotCard = ({
   chartScale,
   intervalVisibility,
   showLegend = true,
+  legendForExport = false,
   showNowcasts = false,
   showSampleTrajectories = false,
   showOtherGroundTruthSeasons = false,
@@ -313,6 +314,7 @@ export const MetroPlotCard = ({
     return (value) => transformValueForScale(value, normalizedChartScale);
   }, [normalizedChartScale]);
 
+  const includeLegendEntries = legendForExport || (showLegend && !isSmall);
   const {
     traces: projectionsData,
     rawYRange,
@@ -336,7 +338,7 @@ export const MetroPlotCard = ({
       : GROUND_TRUTH_LINE_WIDTH,
     groundTruthMarkerSize: isSmall ? 2 : GROUND_TRUTH_MARKER_SIZE,
     groundTruthColor: getChartInk(colorScheme).text,
-    showLegendForFirstDate: showLegend && !isSmall,
+    showLegendForFirstDate: includeLegendEntries,
     fillMissingQuantiles: true,
     showNowcasts,
     showMedian,
@@ -350,7 +352,7 @@ export const MetroPlotCard = ({
       : null,
   });
 
-  const showSampleModelLegend = showLegend && !isSmall && !hasForecastTraces;
+  const showSampleModelLegend = includeLegendEntries && !hasForecastTraces;
   const { sampleTraces, sampleLegendTraces } = useMemo(() => {
     if (!showSampleTrajectories || !sampleTrajectories) {
       return { sampleTraces: [], sampleLegendTraces: [] };

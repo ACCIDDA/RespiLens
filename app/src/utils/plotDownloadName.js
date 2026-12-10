@@ -17,7 +17,17 @@ const trimLength = (value, maxLength) => {
   return value.slice(0, maxLength).replace(/-+$/g, "");
 };
 
-export const buildPlotDownloadName = (fallback = "plot") => {
+export const buildPlotDownloadName = (
+  fallback = "plot",
+  { useRoute = true } = {},
+) => {
+  if (!useRoute) {
+    return trimLength(
+      slugify(`${DEFAULT_PREFIX}-${fallback}`),
+      MAX_FILENAME_LENGTH,
+    );
+  }
+
   if (typeof window === "undefined" || !window.location) {
     return `${DEFAULT_PREFIX}-${fallback}`;
   }

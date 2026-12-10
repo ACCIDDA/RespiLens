@@ -7,22 +7,30 @@ const MAP_PADDING = {
   usa: 24,
   state: 72,
 };
+const HOVER_OUTLINE = "#fff";
+const HOVER_OUTLINE_WIDTH = 2.5;
+const HOVER_GLOW = "drop-shadow(0 0 3px rgb(255 255 255 / 90%))";
+const MAP_LABEL_FONT = { fontSize: 15, fontWeight: 700 };
 
 // `displayHeight`: a CSS height to fit the map into (it keeps its aspect
 // ratio, centred); by default it takes its natural height at full width
+// `featureInsets`: projection extents in SVG coordinates, keyed by feature key
 const NSSPGeoMap = ({
   featureCollection,
   height,
   displayHeight = "auto",
   projectionKind,
+  featureInsets,
   onFeatureClick,
   isFeatureClickable,
   getFeatureKey,
   getFeatureLabel,
   getFeatureFill,
   getFeatureCallout,
+  glowOnHover = false,
 }) => {
   const [activeCalloutKey, setActiveCalloutKey] = useState(null);
+  const [hoveredFeatureKey, setHoveredFeatureKey] = useState(null);
   const pathGenerator = useMemo(() => {
     if (!featureCollection?.features?.length) {
       return null;
@@ -42,18 +50,31 @@ const NSSPGeoMap = ({
     return geoPath(projection);
   }, [featureCollection, height, projectionKind]);
 
+  const featurePaths = useMemo(() => {
+    if (!pathGenerator) return [];
+
+    return featureCollection.features.map((feature) => {
+      const key = getFeatureKey(feature);
+      const inset = featureInsets?.[key];
+      const project = inset
+        ? geoPath(geoMercator().fitExtent(inset, feature))
+        : pathGenerator;
+      return { feature, key, inset, project, pathData: project(feature) };
+    });
+  }, [featureCollection, featureInsets, getFeatureKey, pathGenerator]);
+
   const featureCallouts = useMemo(() => {
-    if (!pathGenerator || !getFeatureCallout) {
+    if (!getFeatureCallout) {
       return [];
     }
 
-    return featureCollection.features.flatMap((feature) => {
+    return featurePaths.flatMap(({ feature, key, project }) => {
       const callout = getFeatureCallout(feature);
       if (!callout) {
         return [];
       }
 
-      const [originX, originY] = pathGenerator.centroid(feature);
+      const [originX, originY] = project.centroid(feature);
       if (!Number.isFinite(originX) || !Number.isFinite(originY)) {
         return [];
       }
@@ -63,7 +84,7 @@ const NSSPGeoMap = ({
         {
           ...callout,
           feature,
-          key: getFeatureKey(feature),
+          key,
           originX,
           originY,
           x: originX + offsetX,
@@ -71,21 +92,26 @@ const NSSPGeoMap = ({
         },
       ];
     });
-  }, [featureCollection, getFeatureCallout, getFeatureKey, pathGenerator]);
+  }, [featurePaths, getFeatureCallout]);
 
   if (!featureCollection?.features?.length || !pathGenerator) {
     return null;
   }
 
+  const glowingKey = hoveredFeatureKey ?? activeCalloutKey;
+  const glowingPath =
+    glowOnHover && glowingKey != null
+      ? featurePaths.find(({ key }) => key === glowingKey)?.pathData
+      : null;
+
   return (
     <svg
       viewBox={`0 0 ${MAP_WIDTH} ${height}`}
       style={{ width: "100%", height: displayHeight, display: "block" }}
-      role="img"
+      role={featureInsets ? "group" : "img"}
       aria-label="Interactive geographic map"
     >
-      {featureCollection.features.map((feature) => {
-        const pathData = pathGenerator(feature);
+      {featurePaths.map(({ feature, key, inset, pathData }) => {
         if (!pathData) {
           return null;
         }
@@ -94,52 +120,131 @@ const NSSPGeoMap = ({
         const isClickable = isFeatureClickable
           ? isFeatureClickable(feature)
           : true;
-        const featureKey = getFeatureKey(feature);
-
-        return (
+        const cursor = isClickable ? "pointer" : "not-allowed";
+        const isInsetHovered = inset && hoveredFeatureKey === key;
+        const activate = () => {
+          if (isClickable) onFeatureClick(feature);
+        };
+        const shape = (
           <path
-            key={featureKey}
+            key={key}
+            data-feature-key={key}
             d={pathData}
             fill={
-              activeCalloutKey === featureKey
+              activeCalloutKey === key || isInsetHovered
                 ? NSSP_MAP_COLORS.hover
                 : getFeatureFill(feature)
             }
             stroke={NSSP_MAP_COLORS.outline}
             strokeWidth={0.8}
-            style={{
-              cursor: isClickable ? "pointer" : "not-allowed",
-              transition: "fill 150ms ease",
-            }}
-            onClick={() => {
-              if (isClickable) {
-                onFeatureClick(feature);
-              }
-            }}
-            onMouseEnter={(event) => {
-              if (isClickable) {
-                event.currentTarget.style.fill = NSSP_MAP_COLORS.hover;
-              }
-            }}
-            onMouseLeave={(event) => {
-              // Back to the fill attribute, which follows the data (a fill
-              // kept here would hide its later changes)
-              event.currentTarget.style.fill = "";
-            }}
+            style={{ cursor, transition: "fill 150ms ease" }}
+            onClick={inset ? undefined : activate}
+            onMouseEnter={
+              inset
+                ? undefined
+                : (event) => {
+                    if (isClickable) {
+                      event.currentTarget.style.fill = NSSP_MAP_COLORS.hover;
+                      if (glowOnHover) setHoveredFeatureKey(key);
+                    }
+                  }
+            }
+            onMouseLeave={
+              inset
+                ? undefined
+                : (event) => {
+                    // Clear the inline fill so the data can drive it again.
+                    event.currentTarget.style.fill = "";
+                    if (glowOnHover) setHoveredFeatureKey(null);
+                  }
+            }
           >
             <title>{label}</title>
           </path>
         );
+
+        if (!inset) return shape;
+
+        const [[left, top], [right, bottom]] = inset;
+        return (
+          <g
+            key={key}
+            role={isClickable ? "button" : undefined}
+            tabIndex={isClickable ? 0 : undefined}
+            aria-label={label}
+            style={{ cursor }}
+            onClick={activate}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                activate();
+              }
+            }}
+            onMouseEnter={() => {
+              if (isClickable) setHoveredFeatureKey(key);
+            }}
+            onMouseLeave={() => setHoveredFeatureKey(null)}
+            onFocus={() => {
+              if (isClickable) setActiveCalloutKey(key);
+            }}
+            onBlur={() => setActiveCalloutKey(null)}
+          >
+            <rect
+              x={left - 6}
+              y={top - 4}
+              width={right - left + 12}
+              height={bottom - top + 32}
+              fill="transparent"
+            />
+            {shape}
+            <text
+              x={(left + right) / 2}
+              y={bottom + 16}
+              textAnchor="middle"
+              fill="currentColor"
+              {...MAP_LABEL_FONT}
+              pointerEvents="none"
+            >
+              {feature.properties.NAME}
+            </text>
+          </g>
+        );
       })}
+
+      {glowingPath && (
+        // Keep the glow above adjacent borders and out of the hit area.
+        <path
+          d={glowingPath}
+          fill="none"
+          stroke={HOVER_OUTLINE}
+          strokeWidth={HOVER_OUTLINE_WIDTH}
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
+          aria-hidden="true"
+          style={{ filter: HOVER_GLOW }}
+        />
+      )}
 
       {featureCallouts.map(
         // `color`: an optional fill for the label (white text on it)
-        ({ feature, key, label, color, originX, originY, x, y }) => {
+        ({
+          feature,
+          key,
+          label,
+          color,
+          hideInExport,
+          originX,
+          originY,
+          x,
+          y,
+        }) => {
           const featureLabel = getFeatureLabel(feature);
           const isClickable = isFeatureClickable
             ? isFeatureClickable(feature)
             : true;
           const isActive = activeCalloutKey === key;
+          const isGlowing = glowOnHover && isActive;
           const fill = isActive
             ? NSSP_MAP_COLORS.hover
             : getFeatureFill(feature);
@@ -153,6 +258,8 @@ const NSSPGeoMap = ({
           return (
             <g
               key={`callout-${key}`}
+              data-feature-callout={key}
+              data-hide-in-export={hideInExport || undefined}
               role={isClickable ? "button" : undefined}
               tabIndex={isClickable ? 0 : undefined}
               aria-label={featureLabel}
@@ -204,10 +311,15 @@ const NSSPGeoMap = ({
                 height={32}
                 rx={16}
                 fill={color ?? fill}
-                stroke={color ?? NSSP_MAP_COLORS.outline}
-                strokeWidth={1.5}
+                stroke={
+                  isGlowing ? HOVER_OUTLINE : (color ?? NSSP_MAP_COLORS.outline)
+                }
+                strokeWidth={isGlowing ? HOVER_OUTLINE_WIDTH : 1.5}
                 vectorEffect="non-scaling-stroke"
-                style={{ transition: "fill 150ms ease" }}
+                style={{
+                  transition: "fill 150ms ease",
+                  filter: isGlowing ? HOVER_GLOW : undefined,
+                }}
               />
               <text
                 x={x}
@@ -215,8 +327,7 @@ const NSSPGeoMap = ({
                 dy="0.35em"
                 textAnchor="middle"
                 fill={color ? "#ffffff" : "#172033"}
-                fontSize={15}
-                fontWeight={700}
+                {...MAP_LABEL_FONT}
                 pointerEvents="none"
               >
                 {label}

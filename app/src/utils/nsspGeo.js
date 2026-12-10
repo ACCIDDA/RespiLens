@@ -234,7 +234,8 @@ export const fetchNsspStatesGeoJson = async (allowedAbbreviations = []) => {
     features: geoJson.features
       .map((stateFeature) => {
         const fips = String(stateFeature.id).padStart(2, "0");
-        const abbreviation = NSSP_STATE_FIPS_TO_ABBREVIATION[fips];
+        const abbreviation =
+          fips === "72" ? "PR" : NSSP_STATE_FIPS_TO_ABBREVIATION[fips];
         return {
           ...stateFeature,
           properties: {

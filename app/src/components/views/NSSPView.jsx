@@ -1,17 +1,31 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { usePersistentXRange } from "../../hooks/usePersistentXRange";
 import { useSearchParams } from "react-router-dom";
 import {
+  ActionIcon,
   Alert,
   Center,
   Group,
   Loader,
   Stack,
   Text,
+  Tooltip,
   useMantineColorScheme,
 } from "@mantine/core";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconChevronLeft,
+  IconChevronRight,
+} from "@tabler/icons-react";
 import Plot from "react-plotly.js";
+import Plotly from "plotly.js/dist/plotly";
 import SeriesToggleChips from "../controls/SeriesToggleChips";
 import NSSPGeoMap from "../NSSPGeoMap";
 import { assignSeriesColors } from "../../theme/pathogenColors";
@@ -29,7 +43,6 @@ import {
   getNsspUsFeatureCallout,
 } from "../../utils/nsspMap";
 import {
-  NSSP_STATE_ABBREVIATION_TO_INFO,
   fetchNsspCountiesGeoJson,
   fetchNsspCountyAssignments,
   fetchNsspStateCoverage,
@@ -54,6 +67,7 @@ import {
   NSSP_COLUMN_LABELS,
   NSSP_DEFAULT_COLUMNS,
 } from "../../config/datasets";
+import styles from "./NSSPView.module.css";
 
 const NSSPView = ({ location, data }) => {
   const {
@@ -72,6 +86,9 @@ const NSSPView = ({ location, data }) => {
   const [stateCoverage, setStateCoverage] = useState({});
   const [mapLoading, setMapLoading] = useState(false);
   const [mapError, setMapError] = useState(null);
+  const [plotExpanded, setPlotExpanded] = useState(false);
+  const mapId = useId();
+  const plotFrameRef = useRef(null);
   const [dataRevision, setDataRevision] = useState(0);
   const [plotRevision, setPlotRevision] = useState(0);
   // Kept across locations
@@ -81,13 +98,11 @@ const NSSPView = ({ location, data }) => {
   useChartReset(() => setXAxisRange(null));
 
   const stateAbbreviation = getNsspStateAbbreviationFromLocation(location);
-  const stateInfo = NSSP_STATE_ABBREVIATION_TO_INFO[stateAbbreviation];
   const isUnitedStates = isNsspUnitedStatesLocation(location);
   const isStatewide = isNsspStatewideLocation(location);
-  const currentStateCoverage = stateCoverage[stateAbbreviation] || {
-    hasAnyData: false,
-    hasCountyData: false,
-  };
+  const hasCountyData = Boolean(
+    stateCoverage[stateAbbreviation]?.hasCountyData,
+  );
   const availableColumns = useMemo(
     () =>
       Object.keys(data?.series || {}).filter((key) => key !== "dates" && key),
@@ -240,7 +255,7 @@ const NSSPView = ({ location, data }) => {
         isUnitedStates ||
         !stateAbbreviation ||
         stateAbbreviation === "US" ||
-        !currentStateCoverage.hasCountyData
+        !hasCountyData
       ) {
         setStateMapData(null);
         setCountyAssignmentData(null);
@@ -276,7 +291,7 @@ const NSSPView = ({ location, data }) => {
     return () => {
       isActive = false;
     };
-  }, [currentStateCoverage.hasCountyData, isUnitedStates, stateAbbreviation]);
+  }, [hasCountyData, isUnitedStates, stateAbbreviation]);
 
   // The URL is the one source of the pathogen selection: read here, written
   // only when the user toggles a chip (two-way syncing through state made
@@ -350,13 +365,29 @@ const NSSPView = ({ location, data }) => {
   );
 
   const hasReachedCountyDetail =
-    !isUnitedStates && !isStatewide && currentStateCoverage.hasCountyData;
-  const isStatewideOnlyDetail =
-    !isUnitedStates &&
-    isStatewide &&
-    currentStateCoverage.hasAnyData &&
-    !currentStateCoverage.hasCountyData;
-  const shouldShowPlot = hasReachedCountyDetail || isStatewideOnlyDetail;
+    !isUnitedStates && !isStatewide && hasCountyData;
+  const shouldShowPlot = isStatewide || hasReachedCountyDetail;
+  const shouldShowMap = isUnitedStates || (isStatewide && hasCountyData);
+  const showsPlotAndMap = shouldShowPlot && shouldShowMap;
+  const isPlotExpanded = showsPlotAndMap && plotExpanded;
+  const hasSeries = Boolean(data?.series?.dates);
+
+  useEffect(() => {
+    setPlotExpanded(false);
+  }, [location]);
+
+  useEffect(() => {
+    const frame = plotFrameRef.current;
+    if (!frame) return;
+
+    // The chart's container also resizes when the window stays the same size.
+    const observer = new ResizeObserver(() => {
+      const graph = frame.querySelector(".js-plotly-plot");
+      if (graph?.layout) Plotly.relayout(graph, { autosize: true });
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [shouldShowPlot, hasSeries]);
 
   const handleUnitedStatesStateClick = (feature) => {
     const nextStateAbbreviation = feature?.properties?.STUSAB;
@@ -566,7 +597,7 @@ const NSSPView = ({ location, data }) => {
     [availableColumns, setSearchParams],
   );
 
-  if (!data?.series?.dates) {
+  if (!hasSeries) {
     return (
       <Alert
         icon={<IconAlertTriangle size={16} />}
@@ -578,112 +609,147 @@ const NSSPView = ({ location, data }) => {
     );
   }
 
-  return (
-    <Stack gap="lg">
-      {locationMessage ? (
-        <Alert
-          icon={<IconAlertTriangle size={16} />}
-          color="yellow"
-          variant="light"
-        >
-          {locationMessage}
-        </Alert>
-      ) : null}
-
-      {shouldShowPlot ? (
-        <Stack gap="md" w="100%">
-          {/* The header names the county; its data covers the whole HSA */}
-          {hasReachedCountyDetail && data?.metadata?.location_name ? (
-            <Text size="sm" c="dimmed">
-              Data for the health service area covering{" "}
-              {data.metadata.location_name}.
-            </Text>
-          ) : null}
-          <div
-            style={{
-              width: "100%",
-              height: "min(780px, 66vh)",
-              minHeight: 360,
-            }}
+  const plotHeight = showsPlotAndMap ? "min(500px, 60vh)" : "min(780px, 66vh)";
+  const plot = (
+    <>
+      <div
+        ref={plotFrameRef}
+        className={styles.plotFrame}
+        style={{
+          width: "100%",
+          height: plotHeight,
+          minHeight: 360,
+        }}
+      >
+        {showsPlotAndMap && (
+          <Tooltip
+            label={isPlotExpanded ? "Show county map" : "Expand plot"}
+            openDelay={300}
           >
-            <Plot
-              useResizeHandler
-              data={plotTraces}
-              layout={plotLayout}
-              config={PLOT_CONFIG}
-              style={{ width: "100%", height: "100%" }}
-              revision={dataRevision}
-              onRelayout={handleRelayout}
-            />
-          </div>
-          <ChartCaption />
-
-          <Stack gap="sm">
-            <Text size="sm" fw={700}>
-              Select a pathogen(s)
-            </Text>
-            <Group gap="xs">
-              <SeriesToggleChips
-                columns={availableColumns}
-                selectedColumns={selectedColumns}
-                setSelectedColumns={handleSetSelectedColumns}
-                colors={seriesColors}
-                labels={NSSP_COLUMN_LABELS}
-              />
-            </Group>
-          </Stack>
-        </Stack>
-      ) : (
-        <Stack gap="md">
-          <Text size="sm" c="dimmed">
-            {isUnitedStates
-              ? "Pick a state on the map (or above) to see its data."
-              : "Pick a county on the map (or above) to see its data."}
-          </Text>
-
-          {mapLoading ? (
-            <Center py="xl">
-              <Loader />
-            </Center>
-          ) : mapError ? (
-            <Alert
-              color="red"
-              variant="light"
-              icon={<IconAlertTriangle size={16} />}
+            <ActionIcon
+              className={styles.plotToggle}
+              variant="subtle"
+              color="gray"
+              aria-label={isPlotExpanded ? "Show county map" : "Expand plot"}
+              aria-controls={mapId}
+              aria-expanded={!isPlotExpanded}
+              onClick={() => setPlotExpanded((expanded) => !expanded)}
             >
-              {mapError}
-            </Alert>
-          ) : isUnitedStates ? (
-            <NSSPGeoMap
-              featureCollection={usMapData}
-              height={NSSP_MAP_HEIGHTS.usa}
-              projectionKind="usa"
-              onFeatureClick={handleUnitedStatesStateClick}
-              isFeatureClickable={isStateClickable}
-              getFeatureKey={(feature) => feature.properties?.GEOID}
-              getFeatureLabel={(feature) => feature.properties?.NAME}
-              getFeatureFill={getStateFill}
-              getFeatureCallout={getNsspUsFeatureCallout}
-            />
-          ) : currentStateCoverage.hasCountyData ? (
-            <NSSPGeoMap
-              featureCollection={stateMapData}
-              height={NSSP_MAP_HEIGHTS.state}
-              projectionKind="state"
-              onFeatureClick={handleCountyClick}
-              isFeatureClickable={isCountyClickable}
-              getFeatureKey={(feature) => feature.properties?.GEOID}
-              getFeatureLabel={(feature) => feature.properties?.NAME}
-              getFeatureFill={getCountyFill}
-            />
-          ) : (
-            <Alert color="red" variant="light">
-              County-level NSSP data is not available for {stateInfo?.name}.
-            </Alert>
-          )}
-        </Stack>
-      )}
-    </Stack>
+              {isPlotExpanded ? <IconChevronLeft /> : <IconChevronRight />}
+            </ActionIcon>
+          </Tooltip>
+        )}
+        <Plot
+          data={plotTraces}
+          layout={plotLayout}
+          config={PLOT_CONFIG}
+          style={{ width: "100%", height: "100%" }}
+          revision={dataRevision}
+          onRelayout={handleRelayout}
+        />
+      </div>
+      <ChartCaption />
+
+      <Stack gap="sm">
+        <Text size="sm" fw={700}>
+          Select a pathogen(s)
+        </Text>
+        <Group gap="xs">
+          <SeriesToggleChips
+            columns={availableColumns}
+            selectedColumns={selectedColumns}
+            setSelectedColumns={handleSetSelectedColumns}
+            colors={seriesColors}
+            labels={NSSP_COLUMN_LABELS}
+          />
+        </Group>
+      </Stack>
+    </>
+  );
+
+  return (
+    <div className={styles.container}>
+      <div
+        className={styles.layout}
+        data-split={showsPlotAndMap || undefined}
+        data-plot-expanded={isPlotExpanded || undefined}
+      >
+        {locationMessage ? (
+          <Alert
+            icon={<IconAlertTriangle size={16} />}
+            color="yellow"
+            variant="light"
+            style={{ gridColumn: "1 / -1" }}
+          >
+            {locationMessage}
+          </Alert>
+        ) : null}
+
+        {shouldShowPlot && (
+          <Stack gap="md" w="100%">
+            {/* The header names the county; its data covers the whole HSA */}
+            {hasReachedCountyDetail && data?.metadata?.location_name ? (
+              <Text size="sm" c="dimmed">
+                Data for the health service area covering{" "}
+                {data.metadata.location_name}.
+              </Text>
+            ) : null}
+            {plot}
+          </Stack>
+        )}
+
+        {shouldShowMap && (
+          <div id={mapId} className={styles.mapPanel}>
+            <Stack gap="md">
+              {isUnitedStates && (
+                <Text size="sm" c="dimmed">
+                  Pick a state on the map (or above) to see its data.
+                </Text>
+              )}
+
+              {mapLoading ? (
+                <Center py="xl">
+                  <Loader />
+                </Center>
+              ) : mapError ? (
+                <Alert
+                  color="red"
+                  variant="light"
+                  icon={<IconAlertTriangle size={16} />}
+                >
+                  {mapError}
+                </Alert>
+              ) : isUnitedStates ? (
+                <NSSPGeoMap
+                  featureCollection={usMapData}
+                  height={NSSP_MAP_HEIGHTS.usa}
+                  projectionKind="usa"
+                  glowOnHover
+                  onFeatureClick={handleUnitedStatesStateClick}
+                  isFeatureClickable={isStateClickable}
+                  getFeatureKey={(feature) => feature.properties?.GEOID}
+                  getFeatureLabel={(feature) => feature.properties?.NAME}
+                  getFeatureFill={getStateFill}
+                  getFeatureCallout={getNsspUsFeatureCallout}
+                />
+              ) : (
+                <NSSPGeoMap
+                  featureCollection={stateMapData}
+                  height={NSSP_MAP_HEIGHTS.state}
+                  projectionKind="state"
+                  glowOnHover
+                  onFeatureClick={handleCountyClick}
+                  isFeatureClickable={isCountyClickable}
+                  getFeatureKey={(feature) => feature.properties?.GEOID}
+                  getFeatureLabel={(feature) => feature.properties?.NAME}
+                  getFeatureFill={getCountyFill}
+                />
+              )}
+            </Stack>
+          </div>
+        )}
+      </div>
+    </div>
   );
 };
 

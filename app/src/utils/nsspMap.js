@@ -3,6 +3,14 @@ export const NSSP_MAP_HEIGHTS = {
   state: 640,
 };
 
+export const SUMMARY_US_MAP_INSETS = {
+  // Puerto Rico (FIPS 72), below and to the right of the mainland.
+  72: [
+    [840, 540],
+    [950, 590],
+  ],
+};
+
 export const NSSP_MAP_COLORS = {
   base: "#d9e4f5",
   active: "#8bb6ff",
