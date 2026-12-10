@@ -6,6 +6,7 @@ import {
   Center,
   Group,
   Loader,
+  SimpleGrid,
   Stack,
   Text,
   useMantineColorScheme,
@@ -29,7 +30,6 @@ import {
   getNsspUsFeatureCallout,
 } from "../../utils/nsspMap";
 import {
-  NSSP_STATE_ABBREVIATION_TO_INFO,
   fetchNsspCountiesGeoJson,
   fetchNsspCountyAssignments,
   fetchNsspStateCoverage,
@@ -81,13 +81,11 @@ const NSSPView = ({ location, data }) => {
   useChartReset(() => setXAxisRange(null));
 
   const stateAbbreviation = getNsspStateAbbreviationFromLocation(location);
-  const stateInfo = NSSP_STATE_ABBREVIATION_TO_INFO[stateAbbreviation];
   const isUnitedStates = isNsspUnitedStatesLocation(location);
   const isStatewide = isNsspStatewideLocation(location);
-  const currentStateCoverage = stateCoverage[stateAbbreviation] || {
-    hasAnyData: false,
-    hasCountyData: false,
-  };
+  const hasCountyData = Boolean(
+    stateCoverage[stateAbbreviation]?.hasCountyData,
+  );
   const availableColumns = useMemo(
     () =>
       Object.keys(data?.series || {}).filter((key) => key !== "dates" && key),
@@ -240,7 +238,7 @@ const NSSPView = ({ location, data }) => {
         isUnitedStates ||
         !stateAbbreviation ||
         stateAbbreviation === "US" ||
-        !currentStateCoverage.hasCountyData
+        !hasCountyData
       ) {
         setStateMapData(null);
         setCountyAssignmentData(null);
@@ -276,7 +274,7 @@ const NSSPView = ({ location, data }) => {
     return () => {
       isActive = false;
     };
-  }, [currentStateCoverage.hasCountyData, isUnitedStates, stateAbbreviation]);
+  }, [hasCountyData, isUnitedStates, stateAbbreviation]);
 
   // The URL is the one source of the pathogen selection: read here, written
   // only when the user toggles a chip (two-way syncing through state made
@@ -350,13 +348,10 @@ const NSSPView = ({ location, data }) => {
   );
 
   const hasReachedCountyDetail =
-    !isUnitedStates && !isStatewide && currentStateCoverage.hasCountyData;
-  const isStatewideOnlyDetail =
-    !isUnitedStates &&
-    isStatewide &&
-    currentStateCoverage.hasAnyData &&
-    !currentStateCoverage.hasCountyData;
-  const shouldShowPlot = hasReachedCountyDetail || isStatewideOnlyDetail;
+    !isUnitedStates && !isStatewide && hasCountyData;
+  const shouldShowPlot = isStatewide || hasReachedCountyDetail;
+  const shouldShowMap = isUnitedStates || (isStatewide && hasCountyData);
+  const showsPlotAndMap = shouldShowPlot && shouldShowMap;
 
   const handleUnitedStatesStateClick = (feature) => {
     const nextStateAbbreviation = feature?.properties?.STUSAB;
@@ -579,18 +574,24 @@ const NSSPView = ({ location, data }) => {
   }
 
   return (
-    <Stack gap="lg">
+    <SimpleGrid
+      type="container"
+      cols={showsPlotAndMap ? { base: 1, "56rem": 2 } : 1}
+      spacing="lg"
+      style={{ alignItems: "start" }}
+    >
       {locationMessage ? (
         <Alert
           icon={<IconAlertTriangle size={16} />}
           color="yellow"
           variant="light"
+          style={{ gridColumn: "1 / -1" }}
         >
           {locationMessage}
         </Alert>
       ) : null}
 
-      {shouldShowPlot ? (
+      {shouldShowPlot && (
         <Stack gap="md" w="100%">
           {/* The header names the county; its data covers the whole HSA */}
           {hasReachedCountyDetail && data?.metadata?.location_name ? (
@@ -602,7 +603,7 @@ const NSSPView = ({ location, data }) => {
           <div
             style={{
               width: "100%",
-              height: "min(780px, 66vh)",
+              height: showsPlotAndMap ? "min(500px, 60vh)" : "min(780px, 66vh)",
               minHeight: 360,
             }}
           >
@@ -633,7 +634,9 @@ const NSSPView = ({ location, data }) => {
             </Group>
           </Stack>
         </Stack>
-      ) : (
+      )}
+
+      {shouldShowMap && (
         <Stack gap="md">
           <Text size="sm" c="dimmed">
             {isUnitedStates
@@ -666,7 +669,7 @@ const NSSPView = ({ location, data }) => {
               getFeatureFill={getStateFill}
               getFeatureCallout={getNsspUsFeatureCallout}
             />
-          ) : currentStateCoverage.hasCountyData ? (
+          ) : (
             <NSSPGeoMap
               featureCollection={stateMapData}
               height={NSSP_MAP_HEIGHTS.state}
@@ -678,14 +681,10 @@ const NSSPView = ({ location, data }) => {
               getFeatureLabel={(feature) => feature.properties?.NAME}
               getFeatureFill={getCountyFill}
             />
-          ) : (
-            <Alert color="red" variant="light">
-              County-level NSSP data is not available for {stateInfo?.name}.
-            </Alert>
           )}
         </Stack>
       )}
-    </Stack>
+    </SimpleGrid>
   );
 };
 
