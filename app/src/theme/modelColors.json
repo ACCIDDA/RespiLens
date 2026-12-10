@@ -152,6 +152,7 @@
   "SigSci-TSENS": { "color": "#00897b" },
   "Stevens-GBR": { "color": "#d926a9" },
   "Stevens-ILIForecast": { "color": "#b35900", "marker": "square" },
+  "UCB_Stat-LLMagent": { "color": "#5e3a1f", "marker": "square", "dashed": true },
   "UGA_CEID-Walk": { "color": "#8c564b", "dashed": true },
   "UGA_CEID-auto_AVG_LB": { "color": "#8e1b3a", "marker": "square" },
   "UGA_flucast-Copycat": { "color": "#2ca02c", "dashed": true },
