@@ -446,9 +446,10 @@ export const ABOUT_HUBS = {
             Data
           </Title>
           <p>
-            RespiLens' display of NSSP data shows percent of hospital visits
-            attributable to RSV, COVID-19, and influenza across 50 states +
-            Washington D.C.; where 25 states have county-level visualization.
+            RespiLens' display of NSSP data shows the percent of emergency
+            department visits attributable to RSV, COVID-19, and influenza
+            across 50 states + Washington D.C.; where 25 states have
+            county-level visualization.
           </p>
         </div>
       </>
