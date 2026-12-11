@@ -6,6 +6,7 @@ import { ViewContext } from "./ViewContextObject";
 import { APP_CONFIG, DATASETS } from "../config";
 import { getDataPath } from "../utils/paths";
 import { getLatestMergedDate } from "../utils/pendingForecasts";
+import { SURVEILLANCE_PARAM } from "../utils/surveillanceOverlays";
 import {
   buildForecastUrl,
   getForecastRouteError,
@@ -527,7 +528,13 @@ export const ViewProvider = ({ children }) => {
   );
 
   // A pending date write belongs to the view it was made in
-  useEffect(() => () => clearTimeout(dateUrlTimerRef.current), [viewType]);
+  useEffect(
+    () => () => {
+      clearTimeout(dateUrlTimerRef.current);
+      dateUrlTimerRef.current = null;
+    },
+    [viewType],
+  );
 
   const updateDatasetParams = useCallback(
     (params) => {
@@ -537,6 +544,8 @@ export const ViewProvider = ({ children }) => {
     },
     [viewType, urlManager],
   );
+  const currentDatasetUpdate = useRef(updateDatasetParams);
+  currentDatasetUpdate.current = updateDatasetParams;
 
   const modelsForView = useMemo(() => {
     if (viewType === "fludetailed") {
@@ -722,10 +731,17 @@ export const ViewProvider = ({ children }) => {
   };
 
   const handleTargetSelect = (target) => {
-    if (!target) return;
+    if (!target || target === selectedTarget) return;
+    const hasPendingDates = dateUrlTimerRef.current !== null;
+    clearTimeout(dateUrlTimerRef.current);
+    dateUrlTimerRef.current = null;
+    const isDefaultDate =
+      selectedDates.length === 1 && selectedDates[0] === defaultDate;
     setSelectedTarget(target);
     updateDatasetParams({
       target: target === availableTargetsToExpose[0] ? null : target,
+      resetSurveillance: true,
+      ...(hasPendingDates ? { dates: isDefaultDate ? [] : selectedDates } : {}),
     });
   };
 
@@ -739,6 +755,9 @@ export const ViewProvider = ({ children }) => {
       const oldDataset = urlManager.getDatasetFromView(oldView);
       const newDataset = urlManager.getDatasetFromView(newView);
       const newSearchParams = new URLSearchParams(searchParams);
+      newSearchParams.delete(SURVEILLANCE_PARAM);
+      clearTimeout(dateUrlTimerRef.current);
+      dateUrlTimerRef.current = null;
       const effectiveDefault =
         newDataset?.defaultLocation || APP_CONFIG.defaultLocation;
       const { nextLocation, locationMessage: nextLocationMessage } =
@@ -1101,9 +1120,10 @@ export const ViewProvider = ({ children }) => {
       setSelectedDates(nextDates);
       clearTimeout(dateUrlTimerRef.current);
       dateUrlTimerRef.current = setTimeout(() => {
+        dateUrlTimerRef.current = null;
         const isDefault =
           nextDates.length === 1 && nextDates[0] === defaultDate;
-        updateDatasetParams({ dates: isDefault ? [] : nextDates });
+        currentDatasetUpdate.current({ dates: isDefault ? [] : nextDates });
       }, DATE_URL_DELAY_MS);
     },
     activeDate,

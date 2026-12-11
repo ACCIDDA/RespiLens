@@ -58,6 +58,12 @@ import {
   mergePendingForecasts,
 } from "../../utils/pendingForecasts";
 import { buildPeakForecastTraces } from "../../utils/peakForecastTraces";
+import {
+  extendSurveillanceXRange,
+  extendSurveillanceYRange,
+} from "../../utils/surveillanceOverlays";
+
+const NO_OVERLAYS = [];
 
 const METRO_STATE_MAP = {
   California: "CA",
@@ -161,6 +167,7 @@ export const MetroPlotCard = ({
   modelColorFn = null,
   // Optional: more traces drawn over the forecasts, in data units
   extraTraces = null,
+  surveillanceTraces = NO_OVERLAYS,
   // Optional: the small chart's height in px
   tileHeight = TILE_PLOT_HEIGHT,
   // Optional: the legend name of the observed series
@@ -289,14 +296,14 @@ export const MetroPlotCard = ({
       });
       if (minY === Infinity) return null;
       const pad =
-        Math.abs(maxY) * (CHART_CONSTANTS.Y_AXIS_PADDING_PERCENT / 100);
+        Math.max(Math.abs(minY), Math.abs(maxY)) *
+        (CHART_CONSTANTS.Y_AXIS_PADDING_PERCENT / 100);
       const lower = minY - pad;
-      return [
-        normalizedChartScale === "log2" ? lower : Math.max(0, lower),
-        maxY + pad,
-      ];
+      return lower === maxY + pad
+        ? null
+        : [minY < 0 ? lower : Math.max(0, lower), maxY + pad];
     },
-    [selectedTarget, normalizedChartScale],
+    [selectedTarget],
   );
 
   const showMedian = intervalVisibility?.median ?? true;
@@ -486,7 +493,11 @@ export const MetroPlotCard = ({
   // Overlays use the same y-scale as the forecasts: samples below them,
   // peak markers and extra traces on top
   const plotData = useMemo(() => {
-    const above = [...peakTraces, ...(extraTraces ?? [])];
+    const above = [
+      ...peakTraces,
+      ...(extraTraces ?? []),
+      ...surveillanceTraces,
+    ];
     if (!sampleTraces.length && !above.length) return projectionsData;
     const scaleTraces = (traces) =>
       manualScaleTransform
@@ -507,6 +518,7 @@ export const MetroPlotCard = ({
     sampleLegendTraces,
     peakTraces,
     extraTraces,
+    surveillanceTraces,
     manualScaleTransform,
   ]);
 
@@ -521,13 +533,17 @@ export const MetroPlotCard = ({
       ),
     [sampleTraces, peakTraces],
   );
-  const rawRange =
+  const forecastRawRange =
     rawYRange && overlayYRange
       ? [
           Math.min(rawYRange[0], overlayYRange[0]),
           Math.max(rawYRange[1], overlayYRange[1]),
         ]
       : (rawYRange ?? overlayYRange);
+  const rawRange = extendSurveillanceYRange(
+    forecastRawRange,
+    surveillanceTraces,
+  );
 
   const yAxisRange = useMemo(() => {
     const range = xAxisRange || defRange;
@@ -585,7 +601,7 @@ export const MetroPlotCard = ({
           width: "100%",
           height: isSmall ? tileHeight : MAIN_PLOT_HEIGHT,
           minHeight: isSmall ? undefined : 340,
-          opacity: hasForecasts ? 1 : 0.6,
+          opacity: hasForecasts || surveillanceTraces.length ? 1 : 0.6,
         }}
         data={plotData}
         layout={{
@@ -606,9 +622,12 @@ export const MetroPlotCard = ({
               visible: !isSmall,
               range: isSmall
                 ? undefined
-                : extendSliderRangeForHistoricalSeasons(
-                    getRange(true),
-                    projectionsData,
+                : extendSurveillanceXRange(
+                    extendSliderRangeForHistoricalSeasons(
+                      getRange(true),
+                      projectionsData,
+                    ),
+                    surveillanceTraces,
                   ),
             },
           },
@@ -677,6 +696,7 @@ const MetroCastView = ({
   windowSize,
   getDefaultRange,
   selectedTarget,
+  surveillanceTraces,
 }) => {
   const { colorScheme } = useMantineColorScheme();
   const {
@@ -823,6 +843,7 @@ const MetroCastView = ({
         span={metrocastSpan}
         showLongTermQuantiles={showLongTermQuantiles}
         colorSeed={colorSeed}
+        surveillanceTraces={surveillanceTraces}
       />
       <Stack gap={2}>
         <ChartCaption forecastNote />

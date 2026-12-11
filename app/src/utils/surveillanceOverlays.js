@@ -1,0 +1,119 @@
+import { getTracesXExtent } from "./plotRange.js";
+
+export const SURVEILLANCE_PARAM = "surveillance";
+
+export const OVERLAY_VIEWS = new Set([
+  "flu_forecasts",
+  "fludetailed",
+  "covid_forecasts",
+  "rsv_forecasts",
+  "metrocast_forecasts",
+]);
+
+const getComparableUnit = (unit) =>
+  unit === "percent" || unit === "proportion" ? "share" : unit;
+
+export function getSeriesUnit(column) {
+  const name = column.toLowerCase();
+  if (name.startsWith("peak ")) return null;
+  if (name.includes(" per 100") || name.includes(" rate")) return "rate";
+  if (name.startsWith("number ") || name.startsWith("number_")) return "count";
+  if (/\bprop(?:ortion)?\b/.test(name)) return "proportion";
+  if (/\bpercent\b|\bpct\b|%|^percent_/.test(name)) return "percent";
+  if (/^total\b|^cumulative\b|\bhosp(?: admits)?$/.test(name)) return "count";
+  return null;
+}
+
+function convertSeriesValue(value, sourceUnit, axisUnit) {
+  if (!Number.isFinite(value)) return null;
+  if (sourceUnit === "proportion" && axisUnit === "percent") return value * 100;
+  if (sourceUnit === "percent" && axisUnit === "proportion") return value / 100;
+  return value;
+}
+
+export function getSurveillanceOptions(sources, unit, nsspLabels) {
+  return sources
+    .flatMap(({ source, geography, series }) =>
+      Object.keys(series || {}).flatMap((column) => {
+        // An absolute change in a percent is measured in percentage points.
+        if (/^absolute change in the percent\b/i.test(column)) return [];
+        const sourceUnit = getSeriesUnit(column);
+        const values = series[column];
+        if (
+          !sourceUnit ||
+          getComparableUnit(sourceUnit) !== getComparableUnit(unit) ||
+          !Array.isArray(values) ||
+          !values.some(
+            (value, index) =>
+              Number.isFinite(value) && Boolean(series.dates?.[index]),
+          )
+        )
+          return [];
+        return [
+          {
+            id: `${source}:${column}`,
+            source,
+            geography,
+            label:
+              source === "NSSP" && nsspLabels[column]
+                ? `Percent of ED visits due to ${nsspLabels[column]}`
+                : column.trim(),
+            dates: series.dates,
+            values,
+            sourceUnit,
+          },
+        ];
+      }),
+    )
+    .sort(
+      (a, b) =>
+        a.source.localeCompare(b.source) || a.label.localeCompare(b.label),
+    );
+}
+
+export function makeSurveillanceTrace(option, unit, color) {
+  const y = option.values.map((value) =>
+    convertSeriesValue(value, option.sourceUnit, unit),
+  );
+  const suffix = unit === "percent" ? "%" : "";
+  const digits = unit === "proportion" ? 4 : 2;
+  return {
+    type: "scatter",
+    mode: "lines+markers",
+    name: `${option.source} · ${option.label} · ${option.geography}`,
+    x: option.dates.slice(),
+    y,
+    line: { color, dash: "dot", width: 2 },
+    marker: { size: 5, symbol: "square-open" },
+    customdata: y.map((value) =>
+      value === null
+        ? ""
+        : `${value.toLocaleString(undefined, { maximumFractionDigits: digits })}${suffix}`,
+    ),
+    hovertemplate:
+      "%{fullData.name}<br>Week ending %{x|%b %d, %Y}<br>%{customdata}<extra></extra>",
+  };
+}
+
+export function extendSurveillanceXRange(range, overlays) {
+  if (!range || !overlays.length) return range;
+  const extent = getTracesXExtent(overlays);
+  if (!extent) return range;
+  return [
+    extent[0] < range[0] ? extent[0] : range[0],
+    extent[1] > range[1] ? extent[1] : range[1],
+  ];
+}
+
+export function extendSurveillanceYRange(range, overlays) {
+  let low = range?.[0] ?? Infinity;
+  let high = range?.[1] ?? -Infinity;
+  for (const { y } of overlays) {
+    for (const value of y) {
+      if (!Number.isFinite(value)) continue;
+      low = Math.min(low, value);
+      high = Math.max(high, value);
+    }
+  }
+  return low === Infinity ? null : [low, high];
+}

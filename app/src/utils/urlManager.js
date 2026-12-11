@@ -1,6 +1,7 @@
 import { DATASETS } from "../config";
 import { parseForecastUrlState } from "./forecastRoutes";
 import { DEFAULT_CHART_SCALE, normalizeChartScale } from "./scaleUtils";
+import { SURVEILLANCE_PARAM } from "./surveillanceOverlays";
 const DEFAULT_INTERVAL_VISIBILITY = {
   median: true,
   ci50: true,
@@ -291,6 +292,8 @@ export class URLParameterManager {
     const updatedParams = new URLSearchParams(this.searchParams);
     const prefix = dataset.prefix;
     const currentView = this.getView();
+
+    if (newParams.resetSurveillance) updatedParams.delete(SURVEILLANCE_PARAM);
 
     if (
       dataset.hasDateSelector &&

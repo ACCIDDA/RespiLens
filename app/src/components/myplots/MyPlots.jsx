@@ -249,6 +249,8 @@ const MyPlots = () => {
                       plot.settings.target ||
                       pathogenLabel;
                   const models = plot.settings.models || [];
+                  const surveillanceCount =
+                    plot.settings.surveillance?.length || 0;
                   const details = [
                     isSeries ? null : pathogenLabel,
                     // Only views the title does not already imply
@@ -264,6 +266,9 @@ const MyPlots = () => {
                       : null,
                     isSeries && plot.settings.columns?.length
                       ? `${plot.settings.columns.length} series`
+                      : null,
+                    surveillanceCount > 0
+                      ? `${surveillanceCount} surveillance series`
                       : null,
                   ].filter(Boolean);
 

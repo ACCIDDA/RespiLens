@@ -22,6 +22,7 @@ const FluView = ({
   windowSize,
   getDefaultRange,
   selectedTarget,
+  surveillanceTraces,
   peaks,
   availablePeakDates,
   availablePeakModels,
@@ -130,29 +131,20 @@ const FluView = ({
     colorSeed,
   ]);
 
+  const forecastTarget =
+    selectedTarget || (viewType === "fludetailed" ? "wk inc flu hosp" : null);
   const activeModels = useMemo(() => {
     const activeModelSet = new Set();
     if (viewType === "flu_peak" || !forecasts || !selectedDates.length) {
       return activeModelSet;
     }
 
-    const targetForProjections =
-      viewType === "flu" || viewType === "flu_forecasts"
-        ? selectedTarget
-        : "wk inc flu hosp";
-
-    if (
-      (viewType === "flu" || viewType === "flu_forecasts") &&
-      !targetForProjections
-    )
-      return activeModelSet;
-
     selectedDates.forEach((date) => {
       const forecastsForDate = forecasts[date];
       if (!forecastsForDate) return;
 
-      if (targetForProjections) {
-        const targetData = forecastsForDate[targetForProjections];
+      if (forecastTarget) {
+        const targetData = forecastsForDate[forecastTarget];
         if (targetData) {
           Object.keys(targetData).forEach((model) => activeModelSet.add(model));
         }
@@ -169,12 +161,7 @@ const FluView = ({
     });
 
     return activeModelSet;
-  }, [forecasts, selectedDates, selectedTarget, viewType, histogramVisible]);
-
-  const forecastTarget =
-    viewType === "flu" || viewType === "flu_forecasts"
-      ? selectedTarget
-      : "wk inc flu hosp";
+  }, [forecasts, selectedDates, forecastTarget, viewType, histogramVisible]);
 
   const displayTarget = selectedTarget || forecastTarget;
   const requireTarget = viewType === "flu";
@@ -279,6 +266,7 @@ const FluView = ({
       requireTarget={requireTarget}
       activeModels={activeModels}
       extraTraces={extraTraces}
+      surveillanceTraces={surveillanceTraces}
       plotOverlay={
         histogramVisible && targetEndDates.length > 1 ? (
           <FluHistogramDates

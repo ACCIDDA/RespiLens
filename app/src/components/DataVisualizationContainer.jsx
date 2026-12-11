@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import { Stack, Container, Title, Text } from "@mantine/core";
 import { useView } from "../hooks/useView";
+import { useSurveillanceOverlays } from "../hooks/useSurveillanceOverlays";
 import { extractPlotData } from "../hooks/extractPlotDataFromURL";
 import ChartHeader from "./ChartHeader";
+import SurveillanceOverlayPicker from "./SurveillanceOverlayPicker";
 import { ChartAboutContext } from "../contexts/ChartAboutContext";
 import { getChartAbout } from "../config/aboutHubs";
 import { ChartResetContext } from "../contexts/ChartResetContext";
@@ -46,6 +48,13 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
     availablePeakDates,
     availablePeakModels,
   } = useView();
+  const plotTarget =
+    selectedTarget || (viewType === "fludetailed" ? "wk inc flu hosp" : null);
+  const surveillance = useSurveillanceOverlays(
+    viewType,
+    plotTarget,
+    data?.metadata,
+  );
 
   const [windowSize, setWindowSize] = useState({
     width: window.innerWidth,
@@ -65,7 +74,12 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
 
   const [isAdded, setIsAdded] = useState(false);
   const handleSaveToMyPlots = () => {
-    const plotData = extractPlotData(viewType, window.location.href, data);
+    const plotData = extractPlotData(
+      viewType,
+      window.location.href,
+      data,
+      surveillance.selected.map(({ id }) => id),
+    );
     // visual cue to signal it has been added
     setIsAdded(true);
     // Reset text after 2 seconds
@@ -172,6 +186,10 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
                     onDownload={handleDownload}
                     onResetView={handleResetView}
                   />
+                  <SurveillanceOverlayPicker
+                    key={`${viewType}:${plotTarget}`}
+                    overlay={surveillance}
+                  />
                   <div ref={chartAreaRef} style={{ flex: 1, minHeight: 0 }}>
                     <ViewSwitchboard
                       viewType={viewType}
@@ -191,6 +209,7 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
                       setSelectedColumns={setSelectedColumns}
                       windowSize={windowSize}
                       selectedTarget={selectedTarget}
+                      surveillanceTraces={surveillance.traces}
                       peaks={peaks}
                       availablePeakDates={availablePeakDates}
                       availablePeakModels={availablePeakModels}

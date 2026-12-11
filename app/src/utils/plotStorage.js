@@ -1,8 +1,21 @@
 /**
  * RespiLens My Plots Storage Utility
  */
+import { OVERLAY_VIEWS, SURVEILLANCE_PARAM } from "./surveillanceOverlays.js";
 
 const STORAGE_KEY = "respilens_user_saved_plots";
+
+export function getSavedSurveillanceIds(plot) {
+  if (!OVERLAY_VIEWS.has(plot.viewType)) return [];
+  if (Array.isArray(plot.settings.surveillance))
+    return plot.settings.surveillance;
+  // Earlier saves kept overlay selections only in the URL.
+  try {
+    return new URL(plot.fullUrl).searchParams.getAll(SURVEILLANCE_PARAM);
+  } catch {
+    return [];
+  }
+}
 
 function isLocalStorageAvailable() {
   try {
