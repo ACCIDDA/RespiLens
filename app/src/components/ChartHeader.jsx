@@ -88,7 +88,9 @@ const ChartHeader = ({
   );
   const hasTargets = availableTargets?.length > 0;
   const datasetTitle =
-    getDatasetTitleFromView(viewType) || currentDataset?.fullName;
+    viewType === "flu_peak"
+      ? "FluSight peak forecasts"
+      : getDatasetTitleFromView(viewType) || currentDataset?.fullName;
 
   return (
     <Group justify="space-between" align="flex-start" wrap="nowrap" gap="md">
