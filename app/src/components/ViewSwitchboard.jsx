@@ -25,6 +25,7 @@ const ViewSwitchboard = ({
   windowSize,
   selectedTarget,
   surveillanceTraces,
+  selectedSurveillance,
   peaks,
   availablePeakDates,
   availablePeakModels,
@@ -184,6 +185,7 @@ const ViewSwitchboard = ({
       case "metrocast_forecasts":
         return (
           <MetroCastView
+            selectedSurveillance={selectedSurveillance}
             data={data}
             metadata={metadata}
             selectedDates={selectedDates}

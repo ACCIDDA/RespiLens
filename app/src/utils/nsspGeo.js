@@ -64,6 +64,16 @@ export const NSSP_STATE_ABBREVIATION_TO_INFO = Object.fromEntries(
   NSSP_STATE_INFO.map((entry) => [entry.abbreviation, entry]),
 );
 
+// MetroCast uses numeric Health Service Area IDs for its HSA forecasts.
+// Its custom state-defined regions have separate, non-HSA location keys.
+export function getMetrocastHsaLocation(metadata) {
+  const state = metadata?.location_name?.match(/, ([A-Z]{2})$/)?.[1];
+  return NSSP_STATE_ABBREVIATION_TO_INFO[state] &&
+    /^\d+$/.test(metadata.location)
+    ? `${state}_${metadata.location}`
+    : null;
+}
+
 const NSSP_STATE_FIPS_TO_ABBREVIATION = Object.fromEntries(
   NSSP_STATE_INFO.filter((entry) => entry.fips !== "US").map((entry) => [
     entry.fips,

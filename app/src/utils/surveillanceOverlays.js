@@ -84,7 +84,7 @@ export function makeSurveillanceTrace(option, unit, color) {
     x: option.dates.slice(),
     y,
     line: { color, dash: "dot", width: 2 },
-    marker: { size: 5, symbol: "square-open" },
+    marker: { color, size: 5, symbol: "square-open" },
     customdata: y.map((value) =>
       value === null
         ? ""

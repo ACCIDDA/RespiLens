@@ -40,6 +40,7 @@ import {
 } from "../../utils/mapUtils";
 import { fetchJson, getDataPath } from "../../utils/paths";
 import { useAsyncData } from "../../hooks/useAsyncData";
+import { useSurveillanceSeries } from "../../hooks/useSurveillanceOverlays";
 import useQuantileForecastTraces from "../../hooks/useQuantileForecastTraces";
 import useForecastDateDrag from "../../hooks/useForecastDateDrag";
 import {
@@ -686,6 +687,16 @@ export const MetroPlotCard = ({
   );
 };
 
+function MetroSubstatePlot({ nsspIds, ...cardProps }) {
+  const { traces } = useSurveillanceSeries(
+    "metrocast_forecasts",
+    cardProps.selectedTarget,
+    cardProps.locationData.metadata,
+    nsspIds,
+  );
+  return <MetroPlotCard {...cardProps} surveillanceTraces={traces} />;
+}
+
 const MetroCastView = ({
   data,
   metadata,
@@ -697,8 +708,16 @@ const MetroCastView = ({
   getDefaultRange,
   selectedTarget,
   surveillanceTraces,
+  selectedSurveillance = NO_OVERLAYS,
 }) => {
   const { colorScheme } = useMantineColorScheme();
+  const nsspIds = useMemo(
+    () =>
+      selectedSurveillance
+        .filter(({ source }) => source === "NSSP")
+        .map(({ id }) => id),
+    [selectedSurveillance],
+  );
   const {
     handleLocationSelect,
     chartScale,
@@ -874,7 +893,8 @@ const MetroCastView = ({
           onClick={() => handleLocationSelect(abbr)}
           style={{ width: "100%", display: "block", minWidth: 0 }}
         >
-          <MetroPlotCard
+          <MetroSubstatePlot
+            nsspIds={nsspIds}
             locationData={cityData}
             title={cityData.metadata?.location_name}
             isSmall={true}

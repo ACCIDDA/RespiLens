@@ -210,6 +210,7 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
                       windowSize={windowSize}
                       selectedTarget={selectedTarget}
                       surveillanceTraces={surveillance.traces}
+                      selectedSurveillance={surveillance.selected}
                       peaks={peaks}
                       availablePeakDates={availablePeakDates}
                       availablePeakModels={availablePeakModels}

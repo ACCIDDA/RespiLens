@@ -7,6 +7,7 @@ import { APP_CONFIG, DATASETS } from "../config";
 import { getDataPath } from "../utils/paths";
 import { getLatestMergedDate } from "../utils/pendingForecasts";
 import { SURVEILLANCE_PARAM } from "../utils/surveillanceOverlays";
+import { getMetrocastHsaLocation } from "../utils/nsspGeo";
 import {
   buildForecastUrl,
   getForecastRouteError,
@@ -194,6 +195,7 @@ const buildStandardLocationCatalog = (metadata) => {
 
 const buildMetroLocationCatalog = (metadata) => {
   const exactLocations = new Set();
+  const hsaByLocation = {};
   const parentStateByLocation = {};
   const stateLocationByAbbreviation = {};
 
@@ -203,6 +205,7 @@ const buildMetroLocationCatalog = (metadata) => {
     .forEach((entry) => {
       const locationId = entry.abbreviation;
       const locationName = entry.location_name;
+      hsaByLocation[locationId] = getMetrocastHsaLocation(entry);
       const parentStateAbbreviation =
         METRO_SUBAREA_TO_STATE_ABBREVIATION[locationId] ||
         METRO_STATE_MAP[locationName] ||
@@ -220,6 +223,7 @@ const buildMetroLocationCatalog = (metadata) => {
     });
 
   return {
+    hsaByLocation,
     exactLocations,
     parentStateByLocation,
     stateLocationByAbbreviation,
@@ -720,6 +724,9 @@ export const ViewProvider = ({ children }) => {
     setNsspCounty(county);
     const nextUrl = buildForecastUrl({
       viewType,
+      hasNsspHsa: locationCatalogs.nsspall?.exactLocations.has(
+        locationCatalogs.metrocast_forecasts?.hsaByLocation[newLocation],
+      ),
       location:
         newLocation ||
         currentDataset?.defaultLocation ||
