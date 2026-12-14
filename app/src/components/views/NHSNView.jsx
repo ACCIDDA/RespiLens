@@ -485,7 +485,7 @@ const NHSNView = ({ location }) => {
           title: nhsnYAxisLabelMap[selectedTarget] || "Value",
         }),
       },
-      showlegend: showLegend ?? selectedColumns.length < 15,
+      showlegend: showLegend ?? true,
       legend: {
         ...base.legend,
         ...(hasPreliminary && {
