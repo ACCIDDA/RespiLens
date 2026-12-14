@@ -190,6 +190,7 @@ class NHSNDataProcessor:
             if not column['name'].strip().lower().startswith((
                 'number hospitals reporting ',
                 'percent hospitals reporting ',
+                'percent change in ',
                 'absolute change in the percent hospitals reporting ',
             ))
             and column['fieldName'] != 'respseason'
