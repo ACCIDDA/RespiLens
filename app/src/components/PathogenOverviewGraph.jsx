@@ -135,7 +135,7 @@ const buildIntervalTraces = (forecast, model) => {
 };
 
 const PathogenOverviewGraph = ({ viewType, title, location }) => {
-  const { viewType: activeViewType, setViewType } = useView();
+  const { viewType: activeViewType, setViewType, getViewUrl } = useView();
   const resolvedLocation = location || "US";
   const { data, loading, error, availableDates, availableTargets, models } =
     useForecastData(resolvedLocation, viewType);
@@ -235,6 +235,7 @@ const PathogenOverviewGraph = ({ viewType, title, location }) => {
       layout={layout}
       emptyLabel="No data available."
       actionActive={isActive}
+      actionUrl={getViewUrl(datasetConfig?.defaultView || viewType)}
       onAction={() => setViewType(datasetConfig?.defaultView || viewType)}
       locationLabel={locationLabel}
     />

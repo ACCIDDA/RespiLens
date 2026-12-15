@@ -28,6 +28,7 @@ const NSSPOverviewGraph = () => {
   const {
     selectedLocation,
     viewType: activeViewType,
+    getViewUrl,
     setViewAndLocation,
   } = useView();
   const {
@@ -116,36 +117,17 @@ const NSSPOverviewGraph = () => {
       : NSSP_MAP_COLORS.base;
   };
 
-  const handleStateClick = (feature) => {
-    const nextStateAbbreviation = feature?.properties?.STUSAB;
-    if (!stateCoverage[nextStateAbbreviation]?.hasAnyData) {
-      return;
-    }
+  const stateLocation = (feature) => `${feature.properties.STUSAB}_All`;
+  const countySelection = (feature) =>
+    getCountySelectionForFeature(feature, countyAssignmentData);
+  const locationUrl = (location) => getViewUrl("nsspall", location);
+  const selectLocation = (location) => setViewAndLocation("nsspall", location);
 
-    setViewAndLocation("nsspall", `${nextStateAbbreviation}_All`);
+  const isCountyClickable = (feature) => {
+    if (!countyAssignmentData) return false;
+    const selection = countySelection(feature);
+    return Boolean(selection.hasData && selection.locationId);
   };
-
-  const handleCountyClick = (feature) => {
-    if (!countyAssignmentData) {
-      return;
-    }
-
-    const selection = getCountySelectionForFeature(
-      feature,
-      countyAssignmentData,
-    );
-
-    if (!selection.hasData || !selection.locationId) {
-      return;
-    }
-
-    setViewAndLocation("nsspall", selection.locationId);
-  };
-
-  const isCountyClickable = (feature) =>
-    Boolean(
-      getCountySelectionForFeature(feature, countyAssignmentData).hasData,
-    );
 
   const getCountyFill = (feature) => {
     if (!countyAssignmentData) {
@@ -188,6 +170,7 @@ const NSSPOverviewGraph = () => {
       title="NSSP data"
       subtitle="Emergency department visits"
       actionActive={isActive}
+      actionUrl={getViewUrl("nsspall", nsspViewTarget)}
       onAction={() => setViewAndLocation("nsspall", nsspViewTarget)}
       locationLabel={locationLabel}
     >
@@ -219,7 +202,10 @@ const NSSPOverviewGraph = () => {
               height={NSSP_MAP_HEIGHTS.usa}
               displayHeight={OVERVIEW_CHART_HEIGHT}
               projectionKind="usa"
-              onFeatureClick={handleStateClick}
+              getFeatureUrl={(feature) => locationUrl(stateLocation(feature))}
+              onFeatureClick={(feature) =>
+                selectLocation(stateLocation(feature))
+              }
               isFeatureClickable={isStateClickable}
               getFeatureKey={(feature) => feature.properties?.STUSAB}
               getFeatureLabel={(feature) => {
@@ -305,7 +291,13 @@ const NSSPOverviewGraph = () => {
                   height={NSSP_MAP_HEIGHTS.state}
                   displayHeight={OVERVIEW_CHART_HEIGHT}
                   projectionKind="state"
-                  onFeatureClick={handleCountyClick}
+                  getFeatureUrl={(feature) =>
+                    locationUrl(countySelection(feature).locationId)
+                  }
+                  onFeatureClick={(feature) => {
+                    const selection = countySelection(feature);
+                    selectLocation(selection.locationId);
+                  }}
                   isFeatureClickable={isCountyClickable}
                   getFeatureKey={(feature) => feature.properties?.GEOID}
                   getFeatureLabel={(feature) => {

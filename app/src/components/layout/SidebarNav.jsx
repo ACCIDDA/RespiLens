@@ -1,3 +1,4 @@
+import { onPlainClick } from "../../utils/linkClick";
 import { useLocation, Link } from "react-router-dom";
 import {
   Anchor,
@@ -32,10 +33,10 @@ export const BrandLink = ({ onNavigate, large = false }) => {
       to="/"
       underline="never"
       c="inherit"
-      onClick={() => {
+      onClick={onPlainClick(() => {
         setViewAndLocation("frontpage", APP_CONFIG.defaultLocation);
         onNavigate?.();
-      }}
+      })}
     >
       <Group gap={8} align="center" wrap="nowrap">
         <Image
@@ -114,10 +115,10 @@ const SidebarNav = ({ onNavigate }) => {
         icon={IconLayoutDashboard}
         label="Overview"
         active={onOverview}
-        onClick={() => {
+        onClick={onPlainClick(() => {
           setViewAndLocation("frontpage", APP_CONFIG.defaultLocation);
           onNavigate?.();
-        }}
+        })}
       />
 
       <NavRow

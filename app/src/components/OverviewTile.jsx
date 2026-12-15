@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { onPlainClick } from "../utils/linkClick";
 import { Anchor, Group, Stack, Text } from "@mantine/core";
 import { IconArrowRight } from "@tabler/icons-react";
 
@@ -12,6 +14,7 @@ const OverviewTile = ({
   title,
   subtitle = null,
   actionActive = false,
+  actionUrl,
   onAction,
   locationLabel,
   children,
@@ -40,11 +43,12 @@ const OverviewTile = ({
         </Text>
       ) : (
         <Anchor
-          component="button"
+          component={Link}
+          to={actionUrl}
           size="sm"
           fw={500}
           underline="always"
-          onClick={onAction}
+          onClick={onPlainClick(onAction)}
           className="respilens-tile-action"
         >
           View

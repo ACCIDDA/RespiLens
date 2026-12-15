@@ -1396,7 +1396,12 @@ const StateSummaryPage = () => {
   const latestDate = availableDates.at(-1);
   const selectedDate = availableDates.includes(date) ? date : null;
   const index = availableDates.indexOf(selectedDate);
-  const goTo = (d) => d && navigate(`/summary/${stateCode}/${d}`);
+  const dateUrl = (date) => `/summary/${stateCode}/${date}`;
+  const goTo = (date) => date && navigate(dateUrl(date));
+  const dateLink = (offset) =>
+    index >= 0 && availableDates[index + offset]
+      ? { component: Link, to: dateUrl(availableDates[index + offset]) }
+      : { disabled: true };
 
   // No date, or one with no forecast: go to the latest one
   useEffect(() => {
@@ -1521,8 +1526,7 @@ const StateSummaryPage = () => {
                 variant="default"
                 size="lg"
                 aria-label="Previous forecast date"
-                disabled={index <= 0}
-                onClick={() => goTo(availableDates[index - 1])}
+                {...dateLink(-1)}
               >
                 <IconChevronLeft size={18} />
               </ActionIcon>
@@ -1539,8 +1543,7 @@ const StateSummaryPage = () => {
                 variant="default"
                 size="lg"
                 aria-label="Next forecast date"
-                disabled={index < 0 || index >= availableDates.length - 1}
-                onClick={() => goTo(availableDates[index + 1])}
+                {...dateLink(1)}
               >
                 <IconChevronRight size={18} />
               </ActionIcon>

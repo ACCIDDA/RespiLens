@@ -22,7 +22,7 @@ import {
   IconFolder,
   IconInfoCircle,
 } from "@tabler/icons-react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import Seo from "../Seo";
 import {
   FORECAST_REQUIRED_COLUMNS,
@@ -641,7 +641,6 @@ const processHubContents = async (hubContents, onProgress) => {
 };
 
 const MyPrivateHub = () => {
-  const navigate = useNavigate();
   const [requirementsOpened, { toggle: toggleRequirements }] =
     useDisclosure(false);
   const [dragActive, setDragActive] = useState(false);
@@ -746,7 +745,9 @@ const MyPrivateHub = () => {
                 <ActionIcon
                   variant="subtle"
                   color="gray"
-                  onClick={outputs ? reset : () => navigate("/toolbox")}
+                  {...(outputs
+                    ? { onClick: reset }
+                    : { component: Link, to: "/toolbox" })}
                   aria-label={
                     outputs ? "Choose another hub folder" : "Back to toolbox"
                   }
