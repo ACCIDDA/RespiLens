@@ -9,6 +9,7 @@ import {
 import Plot from "react-plotly.js";
 import useQuantileForecastTraces from "../../hooks/useQuantileForecastTraces";
 import { useAsyncData } from "../../hooks/useAsyncData";
+import { useSurveillanceSeries } from "../../hooks/useSurveillanceOverlays";
 import { fetchJson, getDataPath } from "../../utils/paths";
 import {
   getModelStyle,
@@ -23,6 +24,11 @@ import {
   getForecastDateLineStyle,
 } from "../../constants/chart";
 import { nhsnSlugToNameMap } from "../../utils/mapUtils";
+import { getSavedSurveillanceIds } from "../../utils/plotStorage";
+import {
+  extendSurveillanceYRange,
+  getSeriesUnit,
+} from "../../utils/surveillanceOverlays";
 import {
   buildLog2Ticks,
   buildSqrtTicks,
@@ -55,6 +61,14 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
     return json;
   }, [plot.fullDataPath, onMetadataLoad]);
 
+  const surveillanceIds = useMemo(() => getSavedSurveillanceIds(plot), [plot]);
+  const { traces: surveillanceTraces } = useSurveillanceSeries(
+    plot.viewType,
+    plot.settings.target,
+    data?.metadata,
+    surveillanceIds,
+  );
+
   const { traces: forecastTraces } = useQuantileForecastTraces({
     groundTruth: isSeriesView || isFluPeak ? null : data?.ground_truth,
     forecasts: isSeriesView || isFluPeak ? null : data?.forecasts,
@@ -77,6 +91,22 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
         ? (value) => transformValueForScale(value, normalizedScale)
         : null,
   });
+
+  const forecastWithSurveillance = useMemo(
+    () =>
+      surveillanceTraces.length
+        ? [
+            ...forecastTraces,
+            ...surveillanceTraces.map((trace) => ({
+              ...trace,
+              y: trace.y.map((value) =>
+                transformValueForScale(value, normalizedScale),
+              ),
+            })),
+          ]
+        : forecastTraces,
+    [forecastTraces, normalizedScale, surveillanceTraces],
+  );
 
   const nhsnTraces = useMemo(() => {
     if (!isNHSN || !data?.series) return [];
@@ -318,7 +348,7 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
     return traces;
   }, [isFluPeak, data, plot.settings, normalizedScale]);
 
-  let finalTraces = forecastTraces;
+  let finalTraces = forecastWithSurveillance;
   if (isNHSN) {
     finalTraces = nhsnTraces;
   } else if (isNSSP) {
@@ -366,11 +396,19 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
       }
 
       if (finalTraces?.length > 0) {
-        const traceRange = getYRangeFromTraces(finalTraces);
+        const traceRange = surveillanceTraces.length
+          ? extendSurveillanceYRange(null, finalTraces)
+          : getYRangeFromTraces(finalTraces);
         if (traceRange) {
-          const maxY = traceRange[1];
-          const padding = maxY === 0 ? 1 : maxY * 0.2;
-          yRange = [0, maxY + padding];
+          const [minY, maxY] = traceRange;
+          const extent = surveillanceTraces.length
+            ? Math.max(Math.abs(minY), Math.abs(maxY))
+            : maxY;
+          const padding = extent === 0 ? 1 : extent * 0.2;
+          yRange = [
+            surveillanceTraces.length && minY < 0 ? minY - padding : 0,
+            maxY + padding,
+          ];
         }
       }
     }
@@ -381,6 +419,12 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
       plot.settings.target?.includes("pct") ||
       plot.settings.target?.includes("Percent") ||
       plot.settings.target?.includes("percent");
+    const precision =
+      getSeriesUnit(plot.settings.target) === "proportion"
+        ? 4
+        : usesPercentSuffix
+          ? 2
+          : 0;
 
     const sqrtTicks =
       normalizedScale === "sqrt" && yRange
@@ -389,7 +433,7 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
             tickCount: 4,
             formatValue: (value) =>
               value.toLocaleString(undefined, {
-                maximumFractionDigits: 0,
+                maximumFractionDigits: precision,
               }),
           })
         : null;
@@ -397,11 +441,14 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
     const log2Ticks =
       normalizedScale === "log2" && yRange
         ? buildLog2Ticks({
-            rawRange: [1, 2 ** yRange[1]],
+            rawRange: [
+              surveillanceTraces.length ? 2 ** yRange[0] : 1,
+              2 ** yRange[1],
+            ],
             maxTickCount: 4,
             formatValue: (value) =>
               value.toLocaleString(undefined, {
-                maximumFractionDigits: usesPercentSuffix ? 2 : 0,
+                maximumFractionDigits: precision,
               }),
           })
         : null;
@@ -459,6 +506,7 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
     isSeriesView,
     data,
     finalTraces,
+    surveillanceTraces.length,
     plotHeight,
   ]);
 

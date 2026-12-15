@@ -534,7 +534,7 @@ const NSSPView = ({ location, data }) => {
           rawRange: rawYRange,
           range: yAxisRange,
           autorange: selectedColumns.length === 0,
-          title: "Percent of visits",
+          title: "Percent of ED visits",
           formatValue: (value) =>
             `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`,
         }),

@@ -1,7 +1,15 @@
+import {
+  nhsnDefaultColumnsByTarget,
+  nhsnNameToSlugMap,
+} from "../utils/mapUtils";
 import { savePlot } from "../utils/plotStorage";
 import { resolvePlotLocationDisplayName } from "../utils/plotLocationDisplay";
 import { parseForecastUrlState } from "../utils/forecastRoutes";
 import { NSSP_DEFAULT_COLUMNS } from "../config/datasets";
+import {
+  OVERLAY_VIEWS,
+  SURVEILLANCE_PARAM,
+} from "../utils/surveillanceOverlays";
 
 /**
  * Parses the current URL and viewType to extract a serialized state
@@ -10,7 +18,7 @@ import { NSSP_DEFAULT_COLUMNS } from "../config/datasets";
  * @param {string} href - The full window.location.href string
  * @returns {Object} The processed plotData object
  */
-export const extractPlotData = (viewType, href, data) => {
+export const extractPlotData = (viewType, href, data, visibleSurveillance) => {
   const url = new URL(href);
   const params = url.searchParams;
   const datesString = params.get("dates");
@@ -228,30 +236,13 @@ export const extractPlotData = (viewType, href, data) => {
         ? params.get("nhsn_target")
         : "Hospital Admissions (count)";
       const nhsnColsFromUrl = params.getAll("nhsn_cols");
-      const defaultColumnSlugsByTarget = {
-        "Hospital Admissions (count)": [
-          "totalconfc19newadm",
-          "totalconfflunewadm",
-          "totalconfrsvnewadm",
-        ],
-        "Hospital Admissions (rate)": [
-          "totalconfc19newadmper100k",
-          "totalconfflunewadmper100k",
-          "totalconfrsvnewadmper100k",
-        ],
-        "Hospital Admissions (%)": [
-          "pctconfc19newadmadult",
-          "pctconfflunewadmadult",
-          "pctconfrsvnewadmadult",
-        ],
-        "Bed Capacity (count)": ["numinptbeds", "numinptbedsocc"],
-        "Bed Capacity (%)": ["pctinptbedsocc"],
-      };
       if (nhsnColsFromUrl.length > 0) {
         columns = nhsnColsFromUrl;
         // default columns are dependent on target (aka column unit)
       } else {
-        columns = defaultColumnSlugsByTarget[target] || [];
+        columns = (nhsnDefaultColumnsByTarget[target] || []).map(
+          (name) => nhsnNameToSlugMap[name],
+        );
       }
       dates = [currentDate];
       scale = params.has("scale") ? params.get("scale") : "linear";
@@ -295,9 +286,17 @@ export const extractPlotData = (viewType, href, data) => {
       throw new Error(`Unknown view type: ${viewType}`);
   }
 
+  const surveillance = OVERLAY_VIEWS.has(viewType)
+    ? [...new Set(visibleSurveillance ?? params.getAll(SURVEILLANCE_PARAM))]
+    : [];
+  if (params.has(SURVEILLANCE_PARAM) || surveillance.length) {
+    params.delete(SURVEILLANCE_PARAM);
+    for (const id of surveillance) params.append(SURVEILLANCE_PARAM, id);
+  }
+
   const plotData = {
     viewType: viewType,
-    fullUrl: href,
+    fullUrl: url.href,
     viewDisplayName,
     id,
     currentDate,
@@ -311,6 +310,7 @@ export const extractPlotData = (viewType, href, data) => {
       location,
       target,
       columns,
+      surveillance,
       models,
       dates,
       scale,
