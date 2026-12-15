@@ -175,7 +175,7 @@ const NHSNColumnSelector = ({
       {beds.inpatientBeds.length + beds.icuBeds.length + other.length > 0 && (
         <Stack gap="xs">
           <Text component="h3" size="sm" fw={600}>
-            aggregate
+            All Diseases
           </Text>
           {renderRow("Inpatient beds", beds.inpatientBeds)}
           {renderRow("ICU beds", beds.icuBeds)}
