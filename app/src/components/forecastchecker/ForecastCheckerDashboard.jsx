@@ -23,7 +23,7 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import {
   IconAdjustmentsHorizontal,
   IconAlertCircle,
@@ -2349,7 +2349,6 @@ const MyRespiVisualizationPanel = ({
 };
 
 const HubSelectionScreen = () => {
-  const navigate = useNavigate();
   const [opened, { toggle }] = useDisclosure(false);
   const [hoveredHub, setHoveredHub] = useState(null);
 
@@ -2368,7 +2367,8 @@ const HubSelectionScreen = () => {
                 <ActionIcon
                   variant="subtle"
                   color="gray"
-                  onClick={() => navigate("/toolbox")}
+                  component={Link}
+                  to="/toolbox"
                   aria-label="Back to toolbox"
                 >
                   <IconArrowLeft size={18} />
@@ -2393,9 +2393,10 @@ const HubSelectionScreen = () => {
                   p="xl"
                   onMouseEnter={() => setHoveredHub(hub.slug)}
                   onMouseLeave={() => setHoveredHub(null)}
-                  onClick={() =>
-                    navigate(`/toolbox/forecast-checker/${hub.slug}`)
-                  }
+                  component={Link}
+                  to={`/toolbox/forecast-checker/${hub.slug}`}
+                  c="inherit"
+                  td="none"
                   style={{
                     aspectRatio: "1 / 1",
                     cursor: "pointer",
@@ -2482,7 +2483,6 @@ const HubSelectionScreen = () => {
 };
 
 const OtherHubScreen = () => {
-  const navigate = useNavigate();
   const [
     groundTruthRequirementsOpened,
     { toggle: toggleGroundTruthRequirements },
@@ -2542,26 +2542,6 @@ const OtherHubScreen = () => {
     setGroundTruthTargetWarning(null);
     handleResetForecastStep();
   }, [handleResetForecastStep]);
-
-  const handleBackArrowClick = useCallback(() => {
-    if (isShowingVisualization) {
-      handleResetForecastStep();
-      return;
-    }
-
-    if (isOnForecastStep) {
-      handleResetGroundTruthStep();
-      return;
-    }
-
-    navigate("/toolbox/forecast-checker");
-  }, [
-    handleResetForecastStep,
-    handleResetGroundTruthStep,
-    isOnForecastStep,
-    isShowingVisualization,
-    navigate,
-  ]);
 
   const processGroundTruthFiles = useCallback(async (incomingFiles) => {
     setIsGroundTruthProcessing(true);
@@ -2866,7 +2846,7 @@ const OtherHubScreen = () => {
                     color="blue"
                     size="xl"
                     radius="xl"
-                    onClick={handleBackArrowClick}
+                    onClick={handleResetForecastStep}
                     aria-label={backArrowLabel}
                   >
                     <IconArrowLeft size={24} stroke={2.25} />
@@ -2886,7 +2866,12 @@ const OtherHubScreen = () => {
                         color="blue"
                         size="xl"
                         radius="xl"
-                        onClick={handleBackArrowClick}
+                        {...(isOnForecastStep
+                          ? { onClick: handleResetGroundTruthStep }
+                          : {
+                              component: Link,
+                              to: "/toolbox/forecast-checker",
+                            })}
                         aria-label={backArrowLabel}
                       >
                         <IconArrowLeft size={24} stroke={2.25} />
@@ -3254,7 +3239,6 @@ const OtherHubScreen = () => {
 };
 
 const HubUploadScreen = () => {
-  const navigate = useNavigate();
   const { hub } = useParams();
   const hubConfig = useMemo(() => getHubConfig(hub), [hub]);
   const referenceDataPromiseRef = useRef(null);
@@ -3553,10 +3537,6 @@ const HubUploadScreen = () => {
   const backArrowLabel = isShowingVisualization
     ? "Back to hub upload"
     : "Back to hub selection";
-  const handleBackArrowClick = isShowingVisualization
-    ? handleResetUpload
-    : () => navigate("/toolbox/forecast-checker");
-
   if (!hubConfig) {
     return (
       <Container size="md" py="xl">
@@ -3591,7 +3571,7 @@ const HubUploadScreen = () => {
                       color="blue"
                       size="xl"
                       radius="xl"
-                      onClick={handleBackArrowClick}
+                      onClick={handleResetUpload}
                       aria-label={backArrowLabel}
                     >
                       <IconArrowLeft size={24} stroke={2.25} />
@@ -3627,7 +3607,8 @@ const HubUploadScreen = () => {
                           color="blue"
                           size="xl"
                           radius="xl"
-                          onClick={handleBackArrowClick}
+                          component={Link}
+                          to="/toolbox/forecast-checker"
                           aria-label={backArrowLabel}
                         >
                           <IconArrowLeft size={24} stroke={2.25} />

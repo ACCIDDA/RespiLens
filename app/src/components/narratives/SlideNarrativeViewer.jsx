@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, Link } from "react-router-dom";
 import {
   Container,
   Paper,
@@ -155,7 +155,6 @@ const PlotlyGaussianChart = () => {
 
 const SlideNarrativeViewer = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [slides, setSlides] = useState([]);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -560,7 +559,8 @@ The final view returns to the national perspective with our latest forecasts, sh
             <Button
               variant="light"
               leftSection={<IconChevronLeft size={16} />}
-              onClick={() => navigate("/narratives")}
+              component={Link}
+              to="/narratives"
             >
               Back
             </Button>

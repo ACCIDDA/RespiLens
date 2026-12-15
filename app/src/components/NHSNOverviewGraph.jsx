@@ -17,6 +17,7 @@ const DEFAULT_COLS = [
 
 const NHSNOverviewGraph = ({ location }) => {
   const {
+    getViewUrl,
     setViewAndLocation,
     viewType: activeViewType,
     selectedLocation,
@@ -149,6 +150,7 @@ const NHSNOverviewGraph = ({ location }) => {
       layout={layoutWithFloor}
       emptyLabel={null}
       actionActive={isActive}
+      actionUrl={getViewUrl("nhsnall", nhsnViewLocation)}
       onAction={() => setViewAndLocation("nhsnall", nhsnViewLocation)}
       locationLabel={locationLabel}
     />
