@@ -27,7 +27,7 @@ export const targetYAxisLabelMap = {
   "Weekly Flu Hospital Admissions": "Flu Hospital Admissions",
 };
 
-export const nhsnTargetsToColumnsMap = {
+const clinicalNhsnTargetsToColumnsMap = {
   "Hospital Admissions (count)": [
     "Total Adult COVID-19 Admissions",
     "Total Adult Influenza Admissions",
@@ -660,6 +660,51 @@ export const nhsnNameToSlugMap = {
     "pctconfrsvhosppatsicuadultperchosprepabschg",
   "Absolute Change in the Percent Hospitals Reporting Percent Hospitalized Pediatric Patients with RSV in the ICU from Prior Week":
     "pctconfrsvhosppatsicupedperchosprepabschg",
+};
+
+export const nhsnTargetsToColumnsMap = {
+  ...clinicalNhsnTargetsToColumnsMap,
+  "Hospitals Reporting (count)": Object.keys(nhsnNameToSlugMap).filter((name) =>
+    name.startsWith("Number Hospitals Reporting "),
+  ),
+  "Hospitals Reporting (%)": Object.keys(nhsnNameToSlugMap).filter(
+    (name) =>
+      name.startsWith("Percent Hospitals Reporting ") &&
+      !name.includes(" Above "),
+  ),
+};
+
+export const nhsnDefaultColumnsByTarget = {
+  "Hospital Admissions (count)": [
+    "Total COVID-19 Admissions",
+    "Total Influenza Admissions",
+    "Total RSV Admissions",
+  ],
+  "Hospital Admissions (rate)": [
+    "Total number of COVID-19 Admissions per 100,000 population",
+    "Total number of Influenza Admissions per 100,000 population",
+    "Total number of RSV Admissions per 100,000 population",
+  ],
+  "Hospital Admissions (%)": [
+    "Percent Adult COVID-19 Admissions",
+    "Percent Adult Influenza Admissions",
+    "Percent Adult RSV Admissions",
+  ],
+  "Bed Capacity (count)": [
+    "Number of Inpatient Beds",
+    "Number of Inpatient Beds Occupied",
+  ],
+  "Bed Capacity (%)": ["Percent Inpatient Beds Occupied"],
+  "Hospitals Reporting (count)": [
+    "Number Hospitals Reporting COVID-19 Admissions",
+    "Number Hospitals Reporting Influenza Admissions",
+    "Number Hospitals Reporting RSV Admissions",
+  ],
+  "Hospitals Reporting (%)": [
+    "Percent Hospitals Reporting COVID-19 Admissions",
+    "Percent Hospitals Reporting Influenza Admissions",
+    "Percent Hospitals Reporting RSV Admissions",
+  ],
 };
 
 // shortform:longform

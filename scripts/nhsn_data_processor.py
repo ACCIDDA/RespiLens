@@ -188,11 +188,10 @@ class NHSNDataProcessor:
         fields = [
             column['fieldName'] for column in metadata['columns']
             if not column['name'].strip().lower().startswith((
-                'number hospitals reporting ',
-                'percent hospitals reporting ',
                 'percent change in ',
                 'absolute change in the percent hospitals reporting ',
             ))
+            and not column['fieldName'].endswith(('hosprepabove80pct', 'hosprepabove90pct'))
             and column['fieldName'] != 'respseason'
         ]
         data = pd.DataFrame(retrieve_data_from_endpoint_aslist(
@@ -211,7 +210,8 @@ class NHSNDataProcessor:
     def _replace_column_names(self, data: pd.DataFrame, cdc_metadata: dict) -> pd.DataFrame:
         """Replace short-form column names with long-form column names"""
         column_name_map = {
-                col_info['fieldName']: col_info['name']
+                # The preliminary feed adds an extra space before "Influenza Admissions".
+                col_info['fieldName']: col_info['name'].replace('Hospitals Reporting  ', 'Hospitals Reporting ')
                 for col_info in cdc_metadata['columns']
             }
         return data.rename(columns=column_name_map, errors="ignore")

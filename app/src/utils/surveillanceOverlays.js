@@ -35,6 +35,11 @@ export function getSurveillanceOptions(sources, unit, nsspLabels) {
   return sources
     .flatMap(({ source, geography, series }) =>
       Object.keys(series || {}).flatMap((column) => {
+        if (
+          source === "NHSN" &&
+          /^(number|percent) hospitals reporting\b/i.test(column.trim())
+        )
+          return [];
         // An absolute change in a percent is measured in percentage points.
         if (/^absolute change in the percent\b/i.test(column)) return [];
         const sourceUnit = getSeriesUnit(column);

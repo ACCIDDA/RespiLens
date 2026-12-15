@@ -1,3 +1,7 @@
+import {
+  nhsnDefaultColumnsByTarget,
+  nhsnNameToSlugMap,
+} from "../utils/mapUtils";
 import { savePlot } from "../utils/plotStorage";
 import { resolvePlotLocationDisplayName } from "../utils/plotLocationDisplay";
 import { parseForecastUrlState } from "../utils/forecastRoutes";
@@ -232,30 +236,13 @@ export const extractPlotData = (viewType, href, data, visibleSurveillance) => {
         ? params.get("nhsn_target")
         : "Hospital Admissions (count)";
       const nhsnColsFromUrl = params.getAll("nhsn_cols");
-      const defaultColumnSlugsByTarget = {
-        "Hospital Admissions (count)": [
-          "totalconfc19newadm",
-          "totalconfflunewadm",
-          "totalconfrsvnewadm",
-        ],
-        "Hospital Admissions (rate)": [
-          "totalconfc19newadmper100k",
-          "totalconfflunewadmper100k",
-          "totalconfrsvnewadmper100k",
-        ],
-        "Hospital Admissions (%)": [
-          "pctconfc19newadmadult",
-          "pctconfflunewadmadult",
-          "pctconfrsvnewadmadult",
-        ],
-        "Bed Capacity (count)": ["numinptbeds", "numinptbedsocc"],
-        "Bed Capacity (%)": ["pctinptbedsocc"],
-      };
       if (nhsnColsFromUrl.length > 0) {
         columns = nhsnColsFromUrl;
         // default columns are dependent on target (aka column unit)
       } else {
-        columns = defaultColumnSlugsByTarget[target] || [];
+        columns = (nhsnDefaultColumnsByTarget[target] || []).map(
+          (name) => nhsnNameToSlugMap[name],
+        );
       }
       dates = [currentDate];
       scale = params.has("scale") ? params.get("scale") : "linear";

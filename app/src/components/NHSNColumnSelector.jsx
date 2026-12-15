@@ -4,11 +4,12 @@ import SeriesToggleChips from "./controls/SeriesToggleChips";
 
 const SUBCATEGORIES = [
   { key: "total", label: "Total" },
-  { key: "icu", label: "ICU" },
+  { key: "icu", label: "ICU patients" },
   { key: "byAge", label: "By Age" },
   { key: "adult", label: "Adult" },
   { key: "pediatric", label: "Pediatric" },
-  { key: "percent", label: "Percent" },
+  { key: "inpatientBeds", label: "Inpatient beds" },
+  { key: "icuBeds", label: "ICU beds" },
 ];
 
 const DISEASE_SECTIONS = [
@@ -19,16 +20,18 @@ const DISEASE_SECTIONS = [
 
 const AGE_RANGES = ["0-4", "5-17", "18-49", "50-64", "65-74", "75+"];
 
-// Function to organize columns by disease first, then by subcategory
-const organizeByDisease = (columns) => {
-  const diseases = Object.fromEntries(
-    DISEASE_SECTIONS.map(({ key }) => [
-      key,
-      Object.fromEntries(SUBCATEGORIES.map(({ key: sub }) => [sub, []])),
-    ]),
+const emptyGroups = (categories) =>
+  Object.fromEntries(categories.map(({ key }) => [key, []]));
+
+const pathogenGroups = (categories) =>
+  Object.fromEntries(
+    DISEASE_SECTIONS.map(({ key }) => [key, emptyGroups(categories)]),
   );
 
-  const other = { beds: [], bedPercent: [], other: [] };
+const organizeByDisease = (columns) => {
+  const diseases = pathogenGroups(SUBCATEGORIES);
+  const beds = { inpatientBeds: [], icuBeds: [] };
+  const other = [];
 
   const sortByAge = (a, b) => {
     const aAge = AGE_RANGES.findIndex((age) => a.includes(age));
@@ -38,64 +41,31 @@ const organizeByDisease = (columns) => {
   };
 
   columns.forEach((col) => {
-    const colLower = col.toLowerCase();
+    const colLower = col
+      .toLowerCase()
+      .replace(/^(number|percent) hospitals reporting\s+/, "");
 
-    // Bed capacity columns - prioritize these over disease classification
+    const disease = DISEASE_SECTIONS.find(({ key }) => colLower.includes(key));
     if (colLower.includes("bed")) {
-      if (colLower.startsWith("percent ")) {
-        other.bedPercent.push(col);
-      } else {
-        other.beds.push(col);
-      }
-      return; // Don't process further
+      const group = disease ? diseases[disease.key] : beds;
+      group[colLower.includes("icu") ? "icuBeds" : "inpatientBeds"].push(col);
+      return;
     }
 
-    // Determine disease
-    let disease = null;
-    if (colLower.includes("covid")) disease = "covid";
-    else if (colLower.includes("influenza") || colLower.includes("flu"))
-      disease = "influenza";
-    else if (colLower.includes("rsv")) disease = "rsv";
-
-    // Disease-specific columns
-    if (disease) {
-      const group = diseases[disease];
-
-      if (colLower.startsWith("percent ")) {
-        group.percent.push(col);
-      } else if (colLower.includes("icu patients")) {
-        group.icu.push(col);
-      } else if (colLower.includes("unknown age")) {
-        // Put unknown age in the by age section
-        group.byAge.push(col);
-      } else if (
-        colLower.includes("pediatric") &&
-        (colLower.includes("0-4") || colLower.includes("5-17"))
-      ) {
-        group.byAge.push(col);
-      } else if (
-        colLower.includes("adult") &&
-        (colLower.includes("18-49") ||
-          colLower.includes("50-64") ||
-          colLower.includes("65-74") ||
-          colLower.includes("75+"))
-      ) {
-        group.byAge.push(col);
-      } else if (
-        colLower.includes("pediatric") ||
-        colLower.includes("pedatric")
-      ) {
-        // Pediatric without age ranges
-        group.pediatric.push(col);
-      } else if (colLower.includes("adult")) {
-        // Adult without age ranges
-        group.adult.push(col);
-      } else {
-        group.total.push(col);
-      }
-    } else {
-      other.other.push(col);
+    if (!disease) {
+      other.push(col);
+      return;
     }
+    const group = diseases[disease.key];
+    if (colLower.includes("icu")) group.icu.push(col);
+    else if (
+      colLower.includes("unknown age") ||
+      AGE_RANGES.some((age) => colLower.includes(age))
+    )
+      group.byAge.push(col);
+    else if (/pedi?atric/.test(colLower)) group.pediatric.push(col);
+    else if (colLower.includes("adult")) group.adult.push(col);
+    else group.total.push(col);
   });
 
   // Sort within each subcategory
@@ -105,11 +75,9 @@ const organizeByDisease = (columns) => {
     });
   });
 
-  Object.keys(other).forEach((key) => {
-    other[key].sort();
-  });
+  Object.values(beds).forEach((columns) => columns.sort());
 
-  return { diseases, other };
+  return { diseases, beds, other: other.sort() };
 };
 
 const NHSNColumnSelector = ({
@@ -124,7 +92,7 @@ const NHSNColumnSelector = ({
   onTargetChange,
   loading,
 }) => {
-  const { diseases, other } = organizeByDisease(availableColumns);
+  const { diseases, beds, other } = organizeByDisease(availableColumns);
 
   const renderChips = (columns) => (
     <SeriesToggleChips
@@ -137,57 +105,29 @@ const NHSNColumnSelector = ({
     />
   );
 
-  const renderDiseaseSection = ({ key: diseaseKey, name, pathogen }) => {
-    const diseaseData = diseases[diseaseKey];
-    const hasData = Object.values(diseaseData).some((arr) => arr.length > 0);
-    if (!hasData) return null;
-
-    return (
-      <Stack key={diseaseKey} gap="xs">
-        <Group gap={8} wrap="nowrap">
-          <span
-            aria-hidden="true"
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: 3,
-              background: getPathogenColor(pathogen),
-            }}
-          />
-          <Text size="sm" fw={700}>
-            {name}
-          </Text>
-        </Group>
-        {SUBCATEGORIES.map(({ key, label }) => {
-          if (diseaseData[key].length === 0) return null;
-          return (
-            <Group key={key} gap="xs" wrap="nowrap" align="flex-start">
-              <Text
-                size="xs"
-                fw={600}
-                c="dimmed"
-                style={{ minWidth: "70px", flexShrink: 0 }}
-              >
-                {label}:
-              </Text>
-              <Group gap="xs" wrap="wrap" style={{ flex: 1 }}>
-                {renderChips(diseaseData[key])}
-              </Group>
-            </Group>
-          );
-        })}
-      </Stack>
+  const renderRow = (label, columns) =>
+    columns.length > 0 && (
+      <div
+        key={label}
+        className="respilens-nhsn-category"
+        role="group"
+        aria-label={label}
+      >
+        <Text
+          size="xs"
+          fw={600}
+          c="dimmed"
+          className="respilens-nhsn-category-label"
+        >
+          {label}:
+        </Text>
+        <Group gap="xs">{renderChips(columns)}</Group>
+      </div>
     );
-  };
 
-  const hasDiseaseData = Object.values(diseases).some((disease) =>
-    Object.values(disease).some((arr) => arr.length > 0),
+  const sections = DISEASE_SECTIONS.filter(({ key }) =>
+    Object.values(diseases[key]).some((columns) => columns.length),
   );
-
-  const hasOtherData =
-    other.beds.length > 0 ||
-    other.bedPercent.length > 0 ||
-    other.other.length > 0;
 
   return (
     <Stack gap="lg">
@@ -207,43 +147,39 @@ const NHSNColumnSelector = ({
         </Group>
       </Group>
 
-      {/* Disease-specific columns in 3-column layout */}
-      {hasDiseaseData && (
+      {sections.length > 0 && (
         <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="lg">
-          {DISEASE_SECTIONS.map(renderDiseaseSection)}
+          {sections.map(({ key: diseaseKey, name, pathogen }) => (
+            <Stack key={diseaseKey} gap="xs">
+              <Group gap={8} wrap="nowrap">
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: 3,
+                    background: getPathogenColor(pathogen),
+                  }}
+                />
+                <Text size="sm" fw={700}>
+                  {name}
+                </Text>
+              </Group>
+              {SUBCATEGORIES.map(({ key, label }) =>
+                renderRow(label, diseases[diseaseKey][key]),
+              )}
+            </Stack>
+          ))}
         </SimpleGrid>
       )}
-
-      {/* Non-disease specific columns */}
-      {hasOtherData && (
+      {beds.inpatientBeds.length + beds.icuBeds.length + other.length > 0 && (
         <Stack gap="xs">
-          {(other.beds.length > 0 || other.bedPercent.length > 0) && (
-            <>
-              <Text size="sm" fw={700}>
-                Bed Capacity
-              </Text>
-              {other.beds.length > 0 && (
-                <Group gap="xs" wrap="wrap" align="flex-start">
-                  {renderChips(other.beds)}
-                </Group>
-              )}
-              {other.bedPercent.length > 0 && (
-                <Group gap="xs" wrap="wrap" align="flex-start">
-                  {renderChips(other.bedPercent)}
-                </Group>
-              )}
-            </>
-          )}
-          {other.other.length > 0 && (
-            <>
-              <Text size="sm" fw={700}>
-                Other
-              </Text>
-              <Group gap="xs" wrap="wrap" align="flex-start">
-                {renderChips(other.other)}
-              </Group>
-            </>
-          )}
+          <Text component="h3" size="sm" fw={600}>
+            aggregate
+          </Text>
+          {renderRow("Inpatient beds", beds.inpatientBeds)}
+          {renderRow("ICU beds", beds.icuBeds)}
+          {renderRow("Other", other)}
         </Stack>
       )}
     </Stack>
