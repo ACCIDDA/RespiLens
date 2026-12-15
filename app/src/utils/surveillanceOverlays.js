@@ -86,6 +86,7 @@ export function makeSurveillanceTrace(option, unit, color) {
     type: "scatter",
     mode: "lines+markers",
     name: `${option.source} · ${option.label} · ${option.geography}`,
+    legendgroup: option.id,
     x: option.dates.slice(),
     y,
     line: { color, dash: "dot", width: 2 },

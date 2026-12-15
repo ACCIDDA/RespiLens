@@ -185,6 +185,7 @@ const ViewSwitchboard = ({
       case "metrocast_forecasts":
         return (
           <MetroCastView
+            key={data?.metadata?.abbreviation}
             selectedSurveillance={selectedSurveillance}
             data={data}
             metadata={metadata}
