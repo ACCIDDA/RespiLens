@@ -13,6 +13,7 @@ import {
 } from "@mantine/core";
 import { IconSearch } from "@tabler/icons-react";
 import { useSurveillancePicker } from "../hooks/useSurveillanceOverlays";
+import { groupSurveillanceMeasures } from "../utils/surveillanceOverlays";
 import AddPickerButton from "./AddPickerButton";
 
 const pathogens = [
@@ -38,10 +39,7 @@ export default function SurveillanceOverlayPicker({
   if (!overlay.available) return null;
 
   const query = search.trim().toLowerCase();
-  const matches = picker.options.filter(
-    (item) =>
-      item.pathogen === pathogen && item.label.toLowerCase().includes(query),
-  );
+  const groups = groupSurveillanceMeasures(picker.options, pathogen, query);
   const { shares } = picker;
   const selected = new Set(overlay.selected.map(({ id }) => id));
 
@@ -152,22 +150,31 @@ export default function SurveillanceOverlayPicker({
                   Some surveillance data could not be loaded.
                 </Text>
               )}
-              {matches.length ? (
-                <SimpleGrid
-                  cols={{ base: 1, sm: 2, lg: 3 }}
-                  spacing="md"
-                  verticalSpacing={6}
-                >
-                  {matches.map(({ id, label }) => (
-                    <Checkbox
-                      key={id}
-                      size="xs"
-                      label={label}
-                      checked={selected.has(id)}
-                      onChange={() => overlay.toggle(id)}
-                    />
+              {groups.length ? (
+                <Stack gap="md">
+                  {groups.map(({ title, items }) => (
+                    <Stack key={title} role="group" aria-label={title} gap={6}>
+                      <Text size="sm" fw={600}>
+                        {title}
+                      </Text>
+                      <SimpleGrid
+                        cols={{ base: 1, sm: 2, lg: 3 }}
+                        spacing="md"
+                        verticalSpacing={6}
+                      >
+                        {items.map(({ id, label }) => (
+                          <Checkbox
+                            key={id}
+                            size="xs"
+                            label={label}
+                            checked={selected.has(id)}
+                            onChange={() => overlay.toggle(id)}
+                          />
+                        ))}
+                      </SimpleGrid>
+                    </Stack>
                   ))}
-                </SimpleGrid>
+                </Stack>
               ) : (
                 <Text size="xs" c="dimmed">
                   {pathogen === "combined" && !query

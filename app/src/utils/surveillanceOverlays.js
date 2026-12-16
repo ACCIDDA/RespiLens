@@ -79,7 +79,7 @@ export function getSurveillanceOptions(sources, unit, nsspLabels) {
             label:
               source === "NSSP" && nsspLabels[column]
                 ? `Percent of ED visits due to ${nsspLabels[column]}`
-                : column.trim(),
+                : column.trim().replace(/\bPedatric\b/i, "Pediatric"),
             dates: series.dates,
             values,
             sourceUnit,
@@ -91,6 +91,51 @@ export function getSurveillanceOptions(sources, unit, nsspLabels) {
       (a, b) =>
         a.source.localeCompare(b.source) || a.label.localeCompare(b.label),
     );
+}
+
+// Display order, with totals before age bands and capacity before occupancy.
+const measureGroups = [
+  ["Hospital admissions", /admissions(?!,)/i],
+  ["Admissions by age", /admissions, /i],
+  ["Hospitalized patients", /^(?!.*ICU).*hospitalized/i],
+  ["ICU patients", /ICU patients|in the ICU/i],
+  ["Inpatient bed capacity", /inpatient beds$/i],
+  ["Inpatient bed occupancy", /inpatient beds occupied/i],
+  ["ICU bed capacity", /ICU beds$/i],
+  ["ICU bed occupancy", /ICU beds occupied/i],
+  ["Emergency department visits", /ED visits/i],
+  ["Other measures", /.*/],
+];
+
+function populationOrder({ label }) {
+  const age = label.match(/(\d+)(?:-\d+|\+) years/i);
+  if (age) return Number(age[1]);
+  if (/unknown age/i.test(label)) return Infinity;
+  if (/adult/i.test(label)) return 1;
+  if (/pediatric/i.test(label)) return 2;
+  return 0;
+}
+
+export function groupSurveillanceMeasures(options, pathogen, query = "") {
+  const groups = measureGroups.map(([title, pattern]) => ({
+    title,
+    pattern,
+    items: [],
+  }));
+  const search = query.trim().toLowerCase();
+  for (const option of options) {
+    if (option.pathogen !== pathogen) continue;
+    const group = groups.find(({ pattern }) => pattern.test(option.label));
+    if (`${group.title} ${option.label}`.toLowerCase().includes(search)) {
+      group.items.push(option);
+    }
+  }
+  return groups
+    .filter((group) => group.items.length)
+    .map(({ title, items }) => ({
+      title,
+      items: items.sort((a, b) => populationOrder(a) - populationOrder(b)),
+    }));
 }
 
 export function makeSurveillanceTrace(option, unit, color) {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   getSurveillanceOptions,
+  groupSurveillanceMeasures,
   makeSurveillanceTrace,
   parseOverlayId,
   resolveOverlayId,
@@ -107,4 +108,50 @@ test("HSA percentages only appear on compatible axes", () => {
     [0.04],
   );
   assert.equal(parseOverlayId("../SC|NSSP:percent_visits_influenza"), null);
+});
+
+test("group admissions by age and separate hospital and ICU patients", () => {
+  const labels = [
+    "Number of Influenza Admissions, unknown age",
+    "Number of Adult Influenza Admissions, 18-49 years",
+    "Number of Pediatric Influenza Admissions, 5-17 years",
+    "Total Adult Influenza Admissions",
+    "Total Influenza Admissions",
+    "Total ICU Patients Hospitalized with Influenza",
+    "Total Patients Hospitalized with Influenza",
+  ];
+  const options = labels.map((label) => ({ label, pathogen: "flu" }));
+  const groups = groupSurveillanceMeasures(options, "flu");
+  assert.deepEqual(
+    groups.map((g) => g.title),
+    [
+      "Hospital admissions",
+      "Admissions by age",
+      "Hospitalized patients",
+      "ICU patients",
+    ],
+  );
+  assert.deepEqual(groups[0].items, [options[4], options[3]]);
+  assert.deepEqual(groups[1].items, [options[2], options[1], options[0]]);
+  assert.deepEqual(groupSurveillanceMeasures(options, "flu", "by age"), [
+    groups[1],
+  ]);
+});
+
+test("bed occupancy, capacity and ICU patients remain distinct", () => {
+  const options = [
+    "Number of ICU Beds Occupied",
+    "Number of ICU Beds",
+    "Number of Inpatient Beds",
+    "Number of Inpatient Beds Occupied",
+  ].map((label) => ({ label, pathogen: "combined" }));
+  assert.deepEqual(
+    groupSurveillanceMeasures(options, "combined").map((g) => g.title),
+    [
+      "Inpatient bed capacity",
+      "Inpatient bed occupancy",
+      "ICU bed capacity",
+      "ICU bed occupancy",
+    ],
+  );
 });
