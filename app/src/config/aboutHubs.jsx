@@ -57,8 +57,8 @@ export const ABOUT_HUBS = {
             Forecasts
           </Title>
           <p>
-            Forecasting teams submit a probabilistic forecasts of these targets
-            every Wednesday. RespiLens displays the 50% and 95% confidence
+            Forecasting teams submit probabilistic forecasts of these targets
+            every Wednesday. RespiLens displays the 50%, 80%, and 95% prediction
             intervals for each model's forecast for a chosen date, shown on the
             plot with a shadow.
           </p>
@@ -110,10 +110,10 @@ export const ABOUT_HUBS = {
             Forecasts
           </Title>
           <p>
-            Forecasting teams submit a probabilistic forecasts of these targets
-            every Wednesday of the RSV season. RespiLens displays the 50% and
-            95% confidence intervals for each model's forecast for a chosen
-            date, shown on the plot with a shadow.
+            Forecasting teams submit probabilistic forecasts of these targets
+            every Wednesday of the RSV season. RespiLens displays the 50%, 80%,
+            and 95% prediction intervals for each model's forecast for a chosen
+            date, shown as shaded bands.
           </p>
         </div>
       </>
@@ -163,10 +163,10 @@ export const ABOUT_HUBS = {
             Forecasts
           </Title>
           <p>
-            Forecasting teams submit a probabilistic forecasts of these targets
-            every Wednesday of the flu season. RespiLens displays the 50% and
-            95% confidence intervals for each model's forecast for a chosen
-            date, shown on the plot with a shadow.
+            Forecasting teams submit probabilistic forecasts of these targets
+            every Wednesday of the flu season. RespiLens displays the 50%, 80%,
+            and 95% prediction intervals for each model's forecast for a chosen
+            date, shown as shaded bands.
           </p>
           <Title order={4} mb="xs">
             Peaks
@@ -227,10 +227,10 @@ export const ABOUT_HUBS = {
             Forecasts
           </Title>
           <p>
-            Forecasting teams submit a probabilistic forecasts of these targets
-            every Wednesday of the flu season. RespiLens displays the 50% and
-            95% confidence intervals for each model's forecast for a chosen
-            date, shown on the plot with a shadow.
+            Forecasting teams submit probabilistic forecasts of these targets
+            every Wednesday of the flu season. RespiLens displays the 50%, 80%,
+            and 95% prediction intervals for each model's forecast for a chosen
+            date, shown as shaded bands.
           </p>
           <Title order={4} mb="xs">
             Peaks
@@ -290,10 +290,10 @@ export const ABOUT_HUBS = {
             Forecasts
           </Title>
           <p>
-            Forecasting teams submit a probabilistic forecasts of these targets
-            every Wednesday of the flu season. RespiLens displays the 50% and
-            95% confidence intervals for each model's forecast for a chosen
-            date, shown on the plot with a shadow.
+            Forecasting teams submit probabilistic forecasts of these targets
+            every Wednesday of the flu season. RespiLens displays the 50%, 80%,
+            and 95% prediction intervals for each model's forecast for a chosen
+            date, shown as shaded bands.
           </p>
           <Title order={4} mb="xs">
             Peaks
@@ -370,10 +370,10 @@ export const ABOUT_HUBS = {
             Forecasts
           </Title>
           <p>
-            Forecasting teams submit a probabilistic forecasts of targets every
-            week of the flu season. RespiLens displays the 50% and 95%
-            confidence intervals for each model's forecast for a chosen date,
-            shown on the plot with a shadow.
+            Forecasting teams submit probabilistic forecasts of targets every
+            week of the flu season. RespiLens displays the 50%, 80%, and 95%
+            prediction intervals for each model's forecast for a chosen date,
+            shown as shaded bands.
           </p>
         </div>
       </>

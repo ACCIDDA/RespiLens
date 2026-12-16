@@ -1,3 +1,4 @@
+import { DEFAULT_INTERVAL_DEFINITIONS } from "../config/forecastIntervals";
 import { useMemo, useCallback } from "react";
 import { resolvePlotLocationDisplayName } from "../utils/plotLocationDisplay";
 import { useMantineColorScheme } from "@mantine/core";
@@ -44,84 +45,50 @@ const buildIntervalTraces = (forecast, model) => {
     (a, b) => new Date(a.date) - new Date(b.date),
   );
 
-  const x = [];
-  const median = [];
-  const lower95 = [];
-  const upper95 = [];
-  const lower50 = [];
-  const upper50 = [];
+  const points = predictionEntries
+    .map(({ date, quantiles = [], values = [] }) => ({
+      date,
+      value: (q) => values[quantiles.indexOf(q)],
+    }))
+    .filter(({ value }) => Number.isFinite(value(0.5)));
+  if (!points.length) return null;
 
-  predictionEntries.forEach((pred) => {
-    const { quantiles = [], values = [] } = pred;
-    const medianIndex = quantiles.indexOf(0.5);
-    const lower95Index = quantiles.indexOf(0.025);
-    const upper95Index = quantiles.indexOf(0.975);
-    const lower50Index = quantiles.indexOf(0.25);
-    const upper50Index = quantiles.indexOf(0.75);
-
-    if (
-      medianIndex !== -1 &&
-      lower95Index !== -1 &&
-      upper95Index !== -1 &&
-      lower50Index !== -1 &&
-      upper50Index !== -1
-    ) {
-      x.push(pred.date);
-      median.push(values[medianIndex]);
-      lower95.push(values[lower95Index]);
-      upper95.push(values[upper95Index]);
-      lower50.push(values[lower50Index]);
-      upper50.push(values[upper50Index]);
-    }
-  });
-
-  if (x.length === 0) return null;
-
+  const x = points.map(({ date }) => date);
+  const median = points.map(({ value }) => value(0.5));
+  const bands = [...DEFAULT_INTERVAL_DEFINITIONS]
+    .reverse()
+    .flatMap(({ key, label, lowerQuantile, upperQuantile }) => {
+      const bounds = points.map(({ value }) => [
+        value(lowerQuantile),
+        value(upperQuantile),
+      ]);
+      if (!bounds.some((pair) => pair.every(Number.isFinite))) return [];
+      const trace = {
+        x,
+        name: `${model} ${label}`,
+        type: "scatter",
+        mode: "lines",
+        line: { width: 0 },
+        showlegend: false,
+        hoverinfo: "skip",
+      };
+      const alpha = { ci95: 0.16, ci80: 0.22, ci50: 0.28 }[key];
+      const side = (index) =>
+        bounds.map((pair) =>
+          pair.every(Number.isFinite) ? pair[index] : null,
+        );
+      return [
+        { ...trace, y: side(1) },
+        {
+          ...trace,
+          y: side(0),
+          fill: "tonexty",
+          fillcolor: `rgba(13, 138, 230, ${alpha})`,
+        },
+      ];
+    });
   return [
-    {
-      x,
-      y: upper95,
-      name: `${model} 95% interval`,
-      type: "scatter",
-      mode: "lines",
-      line: { width: 0 },
-      showlegend: false,
-      hoverinfo: "skip",
-    },
-    {
-      x,
-      y: lower95,
-      name: `${model} 95% interval`,
-      type: "scatter",
-      mode: "lines",
-      fill: "tonexty",
-      fillcolor: "rgba(13, 138, 230, 0.16)",
-      line: { width: 0 },
-      showlegend: false,
-      hoverinfo: "skip",
-    },
-    {
-      x,
-      y: upper50,
-      name: `${model} 50% interval`,
-      type: "scatter",
-      mode: "lines",
-      line: { width: 0 },
-      showlegend: false,
-      hoverinfo: "skip",
-    },
-    {
-      x,
-      y: lower50,
-      name: `${model} 50% interval`,
-      type: "scatter",
-      mode: "lines",
-      fill: "tonexty",
-      fillcolor: "rgba(13, 138, 230, 0.28)",
-      line: { width: 0 },
-      showlegend: false,
-      hoverinfo: "skip",
-    },
+    ...bands,
     {
       x,
       y: median,

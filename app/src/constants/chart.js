@@ -11,6 +11,7 @@ export const CHART_CONSTANTS = {
   HEIGHT_RATIO: 0.6,
 
   // Color opacity values for confidence intervals (from centralized config)
+  CI_80_OPACITY: CHART_CONFIG.opacity.ci80,
   CI_95_OPACITY: CHART_CONFIG.opacity.ci95,
   CI_50_OPACITY: CHART_CONFIG.opacity.ci50,
 

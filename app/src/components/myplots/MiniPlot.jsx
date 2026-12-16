@@ -77,6 +77,7 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
     target: plot.settings.target,
     showMedian: plot.settings.intervals?.includes("median") ?? true,
     show50: plot.settings.intervals?.includes("ci50") ?? true,
+    show80: plot.settings.intervals?.includes("ci80") ?? true,
     show95: plot.settings.intervals?.includes("ci95") ?? true,
     showLegendForFirstDate: false,
     showNowcasts: plot.settings.showNowcasts ?? false,
@@ -201,6 +202,7 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
     const groundTruth = data.ground_truth;
     const showMedian = plot.settings.intervals?.includes("median") ?? true;
     const show50 = plot.settings.intervals?.includes("ci50") ?? true;
+    const show80 = plot.settings.intervals?.includes("ci80") ?? true;
     const show95 = plot.settings.intervals?.includes("ci95") ?? true;
     const transformY = (value) => {
       if (value === null || value === undefined) return value;
@@ -261,6 +263,8 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
         const medianY = getQuantileValue(0.5);
         const low95 = getQuantileValue(0.025);
         const high95 = getQuantileValue(0.975);
+        const low80 = getQuantileValue(0.1);
+        const high80 = getQuantileValue(0.9);
         const low50 = getQuantileValue(0.25);
         const high50 = getQuantileValue(0.75);
 
@@ -313,12 +317,17 @@ const MiniPlot = ({ plot, onMetadataLoad, plotHeight = 210 }) => {
           });
         }
 
-        if (show50 && low50 !== null && high50 !== null) {
+        for (const [show, low, high, width] of [
+          [show80, low80, high80, 2.5],
+          [show50, low50, high50, 4],
+        ]) {
+          if (!show || !Number.isFinite(low) || !Number.isFinite(high))
+            continue;
           traces.push({
             x: [normalizedDate, normalizedDate],
-            y: [transformY(low50), transformY(high50)],
+            y: [transformY(low), transformY(high)],
             mode: "lines",
-            line: { color: traceColor, width: 4 },
+            line: { color: traceColor, width },
             hoverinfo: "skip",
             showlegend: false,
           });

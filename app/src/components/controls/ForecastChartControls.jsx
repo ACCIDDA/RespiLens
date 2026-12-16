@@ -1,3 +1,4 @@
+import { INTERVAL_OPTIONS } from "../../config/forecastIntervals";
 import {
   Stack,
   Text,
@@ -9,12 +10,6 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { IconArrowsShuffle } from "@tabler/icons-react";
-
-const INTERVAL_OPTIONS = [
-  { value: "median", label: "Median" },
-  { value: "ci50", label: "50% interval" },
-  { value: "ci95", label: "95% interval" },
-];
 
 const COLOR_OPTIONS = [
   { value: "standard", label: "Standard" },

@@ -1,3 +1,4 @@
+import { INTERVAL_KEYS } from "../config/forecastIntervals";
 import {
   nhsnDefaultColumnsByTarget,
   nhsnNameToSlugMap,
@@ -71,7 +72,7 @@ export const extractPlotData = (viewType, href, data, visibleSurveillance) => {
       const covidIntervalsString = params.get("intervals");
       intervals = covidIntervalsString
         ? covidIntervalsString.split(",")
-        : ["median", "ci50", "ci95"];
+        : INTERVAL_KEYS;
       viewDisplayName = "COVID-19 Forecasts";
       break;
     }
@@ -106,7 +107,7 @@ export const extractPlotData = (viewType, href, data, visibleSurveillance) => {
       const fluIntervalsString = params.get("intervals");
       intervals = fluIntervalsString
         ? fluIntervalsString.split(",")
-        : ["median", "ci50", "ci95"];
+        : INTERVAL_KEYS;
       viewDisplayName = "Flu Forecasts";
       break;
     }
@@ -153,7 +154,7 @@ export const extractPlotData = (viewType, href, data, visibleSurveillance) => {
       const fluPeakIntervalsString = params.get("intervals");
       intervals = fluPeakIntervalsString
         ? fluPeakIntervalsString.split(",")
-        : ["median", "ci50", "ci95"];
+        : INTERVAL_KEYS;
       viewDisplayName = "Flu Peak Forecasts";
       break;
     }
@@ -187,7 +188,7 @@ export const extractPlotData = (viewType, href, data, visibleSurveillance) => {
       const rsvIntervalsString = params.get("intervals");
       intervals = rsvIntervalsString
         ? rsvIntervalsString.split(",")
-        : ["median", "ci50", "ci95"];
+        : INTERVAL_KEYS;
       viewDisplayName = "RSV Forecasts";
       break;
     }
@@ -222,7 +223,7 @@ export const extractPlotData = (viewType, href, data, visibleSurveillance) => {
       const metrocastIntervalsString = params.get("intervals");
       intervals = metrocastIntervalsString
         ? metrocastIntervalsString.split(",")
-        : ["median", "ci50", "ci95"];
+        : INTERVAL_KEYS;
       viewDisplayName = "Flu Forecasts";
       break;
     }

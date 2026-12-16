@@ -163,7 +163,9 @@ def test_nowcast_filter_remains_optional():
 @pytest.mark.parametrize("use_tasks", [True, False])
 def test_optional_outputs_prefer_quantiles_across_the_model(use_tasks):
     forecasts = pd.DataFrame([
+        ("mixed", "2026-11-07", "06", "quantile", "0.1", 80),
         ("mixed", "2026-11-07", "06", "quantile", "0.5", 100),
+        ("mixed", "2026-11-07", "06", "quantile", "0.90", 120),
         ("mixed", "2026-11-14", "08", "sample", "draw-1", 200),
         ("mixed", "2026-11-14", "06", "pmf", "stable", 0.8),
         ("sample-only", "2026-11-14", "06", "sample", "draw-1", 10),
@@ -180,11 +182,13 @@ def test_optional_outputs_prefer_quantiles_across_the_model(use_tasks):
     processed = hubverse_df_preprocessor(forecasts, tasks=tasks if use_tasks else None)
 
     native = processed[processed["model_id"] == "mixed"]
-    assert set(zip(native["output_type"], native["value"])) == {("quantile", 100), ("pmf", 0.8)}
+    assert set(zip(native["output_type"], native["value"])) == {
+        ("quantile", 80), ("quantile", 100), ("quantile", 120), ("pmf", 0.8),
+    }
     derived = processed[processed["model_id"] == "sample-only"]
     assert set(derived["output_type"]) == {"quantile"}
     assert dict(zip(derived["output_type_id"], derived["value"])) == {
-        0.025: 10.5, 0.25: 15, 0.5: 20, 0.75: 25, 0.975: 29.5,
+        0.025: 10.5, 0.1: 12, 0.25: 15, 0.5: 20, 0.75: 25, 0.9: 28, 0.975: 29.5,
     }
 
 
@@ -308,6 +312,8 @@ def test_metrocast_peaks_cover_the_whole_season_of_long_term_samples():
     peaks = payload["peaks"][reference_date.isoformat()]
     assert set(peaks[f"peak {target}"]) == {"long"}
     size = peaks[f"peak {target}"]["long"]["predictions"]
+    assert size["values"][size["quantiles"].index(0.1)] == pytest.approx(3.2)
+    assert size["values"][size["quantiles"].index(0.9)] == pytest.approx(4.8)
     assert size["values"][size["quantiles"].index(0.5)] == 4  # median of 5 and the observed 3
     week = peaks[f"peak week {target}"]["long"]["predictions"]
     assert week == {"peak week": ["2026-10-24", "2026-11-14"], "probabilities": [0.5, 0.5]}

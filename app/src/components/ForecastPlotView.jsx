@@ -93,6 +93,7 @@ const ForecastPlotView = ({
     displayTarget || selectedTarget || resolvedForecastTarget;
   const showMedian = intervalVisibility?.median ?? true;
   const show50 = intervalVisibility?.ci50 ?? true;
+  const show80 = intervalVisibility?.ci80 ?? true;
   const show95 = intervalVisibility?.ci95 ?? true;
   const baselineModelName =
     getOfficialModels(FORECAST_DATASET_KEYS_BY_VIEW[viewType]).baseline || null;
@@ -173,6 +174,7 @@ const ForecastPlotView = ({
     showNowcasts,
     showMedian,
     show50,
+    show80,
     show95,
     showOtherGroundTruthSeasons,
     viewType,
