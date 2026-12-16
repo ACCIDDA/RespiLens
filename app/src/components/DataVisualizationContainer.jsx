@@ -190,7 +190,12 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
                       selectedTarget={selectedTarget}
                       surveillancePicker={
                         <SurveillanceOverlayPicker
-                          key={`${viewType}:${plotTarget}`}
+                          key={`${viewType}:${plotTarget}:${selectedLocation}`}
+                          defaultPathogen={
+                            currentDataset?.shortName === "metrocast"
+                              ? "flu"
+                              : currentDataset?.shortName
+                          }
                           overlay={surveillance}
                         />
                       }

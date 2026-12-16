@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { NSSP_COLUMN_LABELS, NSSP_DEFAULT_COLUMNS } from "../config/datasets";
+import { NSSP_COLUMN_LABELS } from "../config/datasets";
 import { MODEL_COLORS } from "../theme/mantine";
-import { assignSeriesColors } from "../theme/pathogenColors";
+import { assignSeriesStyles } from "../theme/pathogenColors";
 import {
   getMetrocastHsaLocation,
   NSSP_STATE_ABBREVIATION_TO_INFO,
   NSSP_STATE_NAME_TO_INFO,
+  NSSP_STATE_INFO,
 } from "../utils/nsspGeo";
 import { fetchJson, getDataPath } from "../utils/paths";
 import {
@@ -14,14 +15,12 @@ import {
   getSeriesUnit,
   makeSurveillanceTrace,
   OVERLAY_VIEWS,
+  parseOverlayId,
+  resolveOverlayId,
   SURVEILLANCE_PARAM,
 } from "../utils/surveillanceOverlays";
 import { useAsyncData } from "./useAsyncData";
 
-const SOURCES = ["NHSN", "NSSP"];
-const NSSP_OVERLAY_COLORS = assignSeriesColors(
-  NSSP_DEFAULT_COLUMNS.map((column) => `NSSP:${column}`),
-);
 const manifests = new Map();
 const requests = new Map();
 
@@ -38,155 +37,213 @@ function loadManifest(directory) {
   return manifests.get(directory);
 }
 
-async function loadSource(source, code, region, geography) {
+async function loadSource(source, location) {
+  const [code, region = "All"] = location.split("_");
+  const state = NSSP_STATE_ABBREVIATION_TO_INFO[code];
+  if (!state) return null;
   const directory = source.toLowerCase();
   const manifest = await loadManifest(directory);
   const nssp = source === "NSSP";
   const hasLocation = nssp
     ? manifest.locations.some(
-        ([name, id]) =>
-          name === NSSP_STATE_ABBREVIATION_TO_INFO[code]?.name &&
-          String(id) === region,
+        ([name, id]) => name === state.name && String(id) === region,
       )
-    : manifest.locations.includes(code);
+    : region === "All" && manifest.locations.includes(code);
   if (!hasLocation) return null;
   const locationId = nssp ? `${code}_${region}` : code;
   const data = await fetchJson(
     getDataPath(`${directory}/${locationId}_${directory}.json`),
   );
-  return { source, geography, series: data.series };
-}
-
-async function loadSurveillance(code, region, geography) {
-  const sources = region === "All" ? SOURCES : ["NSSP"];
-  const results = await Promise.allSettled(
-    sources.map((source) => loadSource(source, code, region, geography)),
-  );
   return {
-    code,
-    region,
-    sources: results.flatMap((result) =>
-      result.status === "fulfilled" && result.value ? [result.value] : [],
-    ),
-    failed: results.some((result) => result.status === "rejected"),
+    source,
+    location,
+    geography: region === "All" ? state.name : `${state.name} · HSA ${region}`,
+    series: data.series,
   };
 }
 
-function getSurveillance(code, region, geography) {
-  const key = `${code}:${region}:${geography}`;
+// Share requests between the picker and chart, keeping recent locations handy.
+function getSource(key) {
   if (!requests.has(key)) {
+    if (requests.size >= 16) requests.delete(requests.keys().next().value);
+    const [source, location] = key.split("|");
     requests.set(
       key,
-      loadSurveillance(code, region, geography).finally(() =>
-        requests.delete(key),
-      ),
+      loadSource(source, location).catch((error) => {
+        requests.delete(key);
+        throw error;
+      }),
     );
   }
   return requests.get(key);
 }
 
-export function useSurveillanceSeries(
-  viewType,
-  target,
-  metadata,
-  selectedIds,
-  { activated = false } = {},
-) {
-  const unit =
-    OVERLAY_VIEWS.has(viewType) && target ? getSeriesUnit(target) : null;
-  const name = metadata?.location_name || "";
-  const hsa =
-    viewType === "metrocast_forecasts" && getMetrocastHsaLocation(metadata);
-  const [state, region = "All"] = hsa ? hsa.split("_") : [];
-  const code =
-    viewType === "metrocast_forecasts"
-      ? state || NSSP_STATE_NAME_TO_INFO[name]?.abbreviation
-      : metadata?.abbreviation;
-  const geography = hsa
-    ? `${name} (HSA ${region})`
-    : NSSP_STATE_ABBREVIATION_TO_INFO[code]?.name || name || code;
-  const enabled = Boolean(unit && code && (activated || selectedIds.length));
+function useOptions(keys, unit) {
+  const key = [...new Set(keys)].sort().join(",");
   const { data, loading } = useAsyncData(
-    enabled ? () => getSurveillance(code, region, geography) : null,
-    [enabled, code, region, geography],
+    key
+      ? async () => {
+          const results = await Promise.allSettled(
+            key.split(",").map(getSource),
+          );
+          return {
+            key,
+            sources: results.flatMap((result) =>
+              result.status === "fulfilled" && result.value
+                ? [result.value]
+                : [],
+            ),
+            failed: results.some((result) => result.status === "rejected"),
+          };
+        }
+      : null,
+    [key],
   );
-  const loaded = Boolean(data && data.code === code && data.region === region);
+  const current = data?.key === key;
   const options = useMemo(
     () =>
-      loaded && unit
+      unit && data
         ? getSurveillanceOptions(data.sources, unit, NSSP_COLUMN_LABELS)
         : [],
-    [data, loaded, unit],
+    [data, unit],
   );
+  return {
+    options,
+    loading: Boolean(key && (loading || !current)),
+    failed: current && data.failed,
+  };
+}
+
+function localLocationFor(viewType, metadata) {
+  if (viewType !== "metrocast_forecasts") return metadata?.abbreviation;
+  const name = metadata?.location_name;
+  return (
+    getMetrocastHsaLocation(metadata) ||
+    NSSP_STATE_NAME_TO_INFO[name]?.abbreviation ||
+    name?.match(/, ([A-Z]{2})$/)?.[1]
+  );
+}
+
+export function useSurveillanceSeries(viewType, target, metadata, selectedIds) {
+  const unit =
+    OVERLAY_VIEWS.has(viewType) && target ? getSeriesUnit(target) : null;
+  const localLocation = localLocationFor(viewType, metadata);
+  const ids = useMemo(
+    () => [
+      ...new Set(selectedIds.map((id) => resolveOverlayId(id, localLocation))),
+    ],
+    [selectedIds, localLocation],
+  );
+  const keys = unit
+    ? ids.flatMap((id) => {
+        const parsed = parseOverlayId(id);
+        return parsed ? [`${parsed.source}|${parsed.location}`] : [];
+      })
+    : [];
+  const { options, loading, failed } = useOptions(keys, unit);
   const selected = useMemo(() => {
     const byId = new Map(options.map((option) => [option.id, option]));
-    return [...new Set(selectedIds)]
-      .map((id) => byId.get(id))
-      .filter(Boolean)
-      .map((option, index) => ({
-        ...option,
-        color:
-          NSSP_OVERLAY_COLORS[option.id] ??
-          MODEL_COLORS[index % MODEL_COLORS.length],
-      }));
-  }, [options, selectedIds]);
+    const items = ids.map((id) => byId.get(id)).filter(Boolean);
+    const styles = assignSeriesStyles(
+      items.filter((item) => item.source === "NSSP").map((item) => item.id),
+    );
+    return items.map((option, index) => ({
+      ...option,
+      local: option.location === localLocation,
+      color:
+        styles[option.id]?.color ?? MODEL_COLORS[index % MODEL_COLORS.length],
+      symbol: styles[option.id]?.symbol,
+    }));
+  }, [options, ids, localLocation]);
   const traces = useMemo(
     () => selected.map((item) => makeSurveillanceTrace(item, unit, item.color)),
     [selected, unit],
   );
-
-  return {
-    available: Boolean(
-      unit && code && (!hsa || options.length || (loaded && data.failed)),
-    ),
-    geography,
-    options,
-    selected,
-    traces,
-    loading: enabled && (loading || !loaded),
-    failed: loaded && data.failed,
-  };
+  return { localLocation, unit, selected, traces, loading, failed };
 }
 
 export function useSurveillanceOverlays(viewType, target, metadata) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [activated, setActivated] = useState(false);
   const selectedIds = useMemo(
     () => searchParams.getAll(SURVEILLANCE_PARAM),
     [searchParams],
   );
-  const series = useSurveillanceSeries(
-    viewType,
-    target,
-    metadata,
-    selectedIds,
-    {
-      activated:
-        activated ||
-        (viewType === "metrocast_forecasts" &&
-          Boolean(getMetrocastHsaLocation(metadata))),
-    },
-  );
-
+  const series = useSurveillanceSeries(viewType, target, metadata, selectedIds);
+  const { unit, localLocation } = series;
   function toggle(id) {
     setSearchParams(
       (previous) => {
         const next = new URLSearchParams(previous);
         const ids = next.getAll(SURVEILLANCE_PARAM);
         next.delete(SURVEILLANCE_PARAM);
-        const updated = ids.includes(id)
-          ? ids.filter((value) => value !== id)
-          : [...ids, id];
-        for (const value of updated) next.append(SURVEILLANCE_PARAM, value);
+        const remaining = ids.filter(
+          (value) => resolveOverlayId(value, localLocation) !== id,
+        );
+        if (remaining.length === ids.length) remaining.push(id);
+        for (const value of remaining) next.append(SURVEILLANCE_PARAM, value);
         return next;
       },
       { replace: true },
     );
   }
 
+  return { ...series, available: Boolean(unit), toggle };
+}
+
+export function useSurveillancePicker({ unit, localLocation }, active) {
+  const [browsing, setBrowsing] = useState(null);
+  const [preferredSource, setSource] = useState("NHSN");
+  const shares = unit === "percent" || unit === "proportion";
+  const { data: manifest, error } = useAsyncData(
+    active && shares ? () => loadManifest("nssp") : null,
+    [active, shares],
+  );
+  const locations = useMemo(() => {
+    const states = NSSP_STATE_INFO.map(({ name, abbreviation }) => ({
+      value: abbreviation,
+      label: `${name} (${abbreviation})`,
+    }));
+    if (!shares || !manifest) return states;
+    const regions = manifest.locations.flatMap(([name, region]) => {
+      const code = NSSP_STATE_NAME_TO_INFO[name]?.abbreviation;
+      return code && region !== "All"
+        ? [
+            {
+              value: `${code}_${region}`,
+              label: `${name} (${code}) · HSA ${region}`,
+            },
+          ]
+        : [];
+    });
+    return [...states, ...regions];
+  }, [manifest, shares]);
+  const preferred = browsing || localLocation;
+  // Avoid showing statewide NHSN data while resolving a local HSA.
+  const resolvingArea =
+    shares && preferred?.includes("_") && !manifest && !error;
+  const state = preferred?.split("_")[0];
+  const location =
+    resolvingArea || locations.some((item) => item.value === preferred)
+      ? preferred
+      : NSSP_STATE_ABBREVIATION_TO_INFO[state]
+        ? state
+        : "US";
+  // Health service areas are only published by NSSP.
+  const source = location.includes("_") ? "NSSP" : preferredSource;
+  const picker = useOptions(
+    active && unit && !resolvingArea ? [`${source}|${location}`] : [],
+    unit,
+  );
+
   return {
-    ...series,
-    toggle,
-    activate: () => setActivated(true),
+    ...picker,
+    loading: resolvingArea || picker.loading,
+    source,
+    setSource,
+    shares,
+    locations,
+    location,
+    setLocation: setBrowsing,
+    failed: picker.failed || Boolean(error),
   };
 }

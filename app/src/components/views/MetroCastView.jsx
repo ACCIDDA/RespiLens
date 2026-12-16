@@ -757,8 +757,8 @@ const MetroCastView = ({
   const nsspIds = useMemo(
     () =>
       selectedSurveillance
-        .filter(({ source }) => source === "NSSP")
-        .map(({ id }) => id),
+        .filter(({ source, local }) => source === "NSSP" && local)
+        .map(({ seriesId }) => seriesId),
     [selectedSurveillance],
   );
   const {

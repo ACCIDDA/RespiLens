@@ -1,3 +1,4 @@
+import { detectPathogen } from "../theme/pathogenColors.js";
 import { getTracesXExtent } from "./plotRange.js";
 
 export const SURVEILLANCE_PARAM = "surveillance";
@@ -31,10 +32,23 @@ function convertSeriesValue(value, sourceUnit, axisUnit) {
   return value;
 }
 
+// Older links contain only SOURCE:column and follow the forecast location.
+export function resolveOverlayId(id, localLocation) {
+  return /^(NHSN|NSSP):/.test(id) ? `${localLocation}|${id}` : id;
+}
+
+export function parseOverlayId(id) {
+  const match = /^([A-Z]{2}(?:_\d+)?)\|((NHSN|NSSP):.+)$/.exec(id);
+  if (!match) return null;
+  const [, location, seriesId, source] = match;
+  return { location, seriesId, source };
+}
+
 export function getSurveillanceOptions(sources, unit, nsspLabels) {
   return sources
-    .flatMap(({ source, geography, series }) =>
+    .flatMap(({ source, location, geography, series }) =>
       Object.keys(series || {}).flatMap((column) => {
+        if (/\bcumulative\b/i.test(column)) return [];
         if (
           source === "NHSN" &&
           /^(number|percent) hospitals reporting\b/i.test(column.trim())
@@ -56,7 +70,10 @@ export function getSurveillanceOptions(sources, unit, nsspLabels) {
           return [];
         return [
           {
-            id: `${source}:${column}`,
+            id: `${location}|${source}:${column}`,
+            seriesId: `${source}:${column}`,
+            location,
+            pathogen: detectPathogen(column) || "combined",
             source,
             geography,
             label:
@@ -85,12 +102,16 @@ export function makeSurveillanceTrace(option, unit, color) {
   return {
     type: "scatter",
     mode: "lines+markers",
-    name: `${option.source} · ${option.label} · ${option.geography}`,
+    name: `${option.geography} · ${option.source} · ${option.label}`,
     legendgroup: option.id,
     x: option.dates.slice(),
     y,
     line: { color, dash: "dot", width: 2 },
-    marker: { color, size: 5, symbol: "square-open" },
+    marker: {
+      color,
+      size: 5,
+      symbol: option.symbol ? `${option.symbol}-open` : "square-open",
+    },
     customdata: y.map((value) =>
       value === null
         ? ""
