@@ -154,8 +154,8 @@ Used for incident hospitalizations:
   "predictions": {
     "0": {
       "date": "2024-01-13",
-      "quantiles": [0.025, 0.25, 0.5, 0.75, 0.975],
-      "values": [100, 120, 130, 140, 160]
+      "quantiles": [0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975],
+      "values": [100, 110, 120, 130, 140, 150, 160]
     }
   }
 }

@@ -312,6 +312,7 @@ export const MetroPlotCard = ({
 
   const showMedian = intervalVisibility?.median ?? true;
   const show50 = intervalVisibility?.ci50 ?? true;
+  const show80 = intervalVisibility?.ci80 ?? true;
   const show95 = intervalVisibility?.ci95 ?? true;
   // ED visit targets are percentages; hospital admissions are counts
   const isPercentTarget = selectedTarget?.endsWith("pct") ?? true;
@@ -358,6 +359,7 @@ export const MetroPlotCard = ({
     showNowcasts,
     showMedian,
     show50,
+    show80,
     show95,
     showOtherGroundTruthSeasons,
     viewType: "metrocast_forecasts",
@@ -458,7 +460,7 @@ export const MetroPlotCard = ({
   });
 
   // The peak forecast of each long-term model: a marker at the median peak
-  // size in the median peak week, whiskers for their 50% and 95% intervals.
+  // size in the median peak week, whiskers for their 50%, 80%, and 95% intervals.
   // Taken over whole sample seasons, so it sits above the median line's high
   // point (the median of each week is not the median of the peaks).
   const peakTraces = useMemo(() => {
@@ -471,6 +473,7 @@ export const MetroPlotCard = ({
       modelColorFn,
       showMedian,
       show50,
+      show80,
       show95,
       sizeTarget: `peak ${selectedTarget}`,
       weekTarget: `peak week ${selectedTarget}`,
@@ -489,6 +492,7 @@ export const MetroPlotCard = ({
     modelColorFn,
     showMedian,
     show50,
+    show80,
     show95,
     selectedTarget,
     valueDecimals,
@@ -563,6 +567,7 @@ export const MetroPlotCard = ({
     !hasForecasts &&
     !showMedian &&
     !show50 &&
+    !show80 &&
     !show95 &&
     !showSampleTrajectories;
   const base = getBaseChartLayout(colorScheme, { compact: isSmall });

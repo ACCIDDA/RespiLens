@@ -1,3 +1,4 @@
+import { INTERVAL_KEYS } from "../config/forecastIntervals";
 import { useContext } from "react";
 import {
   Group,
@@ -82,7 +83,7 @@ const ChartHeader = ({
     "i",
     () =>
       setIntervalVisibility(
-        nextIntervalVisibility(intervalVisibility, ["median", "ci50", "ci95"]),
+        nextIntervalVisibility(intervalVisibility, INTERVAL_KEYS),
       ),
     !isSurveillance,
   );

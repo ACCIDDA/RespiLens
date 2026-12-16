@@ -90,7 +90,7 @@ Example (flu):
   "fullName": "FluSight Hospitalisation Forecasts",
   "defaultView": "detailed",
   "targets": ["wk inc flu hosp", "wk flu hosp rate change", "peak week", "peak inc"],
-  "quantile_levels": [0.025,0.25,0.5,0.75,0.975]
+  "quantile_levels": [0.025,0.1,0.25,0.5,0.75,0.9,0.975]
 }
 ```
 
@@ -136,7 +136,7 @@ Example (flu):
         "UNC_IDD‑influpaint": {
           "type": "quantile",
           "predictions": {
-            "0": {"target_end_date": "2025‑02‑01", "quantiles": [0.025,0.25,0.5,0.75,0.975], "values": [100,120,130,140,160] },
+            "0": {"target_end_date": "2025‑02‑01", "quantiles": [0.025,0.1,0.25,0.5,0.75,0.9,0.975], "values": [100,110,120,130,140,150,160] },
             "1": {«…»}
           }
         },

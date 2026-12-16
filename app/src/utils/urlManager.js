@@ -1,12 +1,8 @@
+import { INTERVAL_KEYS } from "../config/forecastIntervals";
 import { DATASETS } from "../config";
 import { parseForecastUrlState } from "./forecastRoutes";
 import { DEFAULT_CHART_SCALE, normalizeChartScale } from "./scaleUtils";
 import { SURVEILLANCE_PARAM } from "./surveillanceOverlays";
-const DEFAULT_INTERVAL_VISIBILITY = {
-  median: true,
-  ci50: true,
-  ci95: true,
-};
 const DEFAULT_SHOW_LEGEND = true;
 const DEFAULT_SHOW_OTHER_GT = false;
 // MetroCast forecast span: "4wk" (horizons 0-3) or "season" (long-term)
@@ -95,22 +91,12 @@ export class URLParameterManager {
     const quantilesParam = this.searchParams.get("quantiles");
 
     const chartScale = normalizeChartScale(scaleParam || DEFAULT_CHART_SCALE);
-    let intervalVisibility = { ...DEFAULT_INTERVAL_VISIBILITY };
-
-    if (intervalsParam === "none") {
-      intervalVisibility = {
-        median: false,
-        ci50: false,
-        ci95: false,
-      };
-    } else if (intervalsParam) {
-      const enabled = new Set(intervalsParam.split(",").filter(Boolean));
-      intervalVisibility = {
-        median: enabled.has("median"),
-        ci50: enabled.has("ci50"),
-        ci95: enabled.has("ci95"),
-      };
-    }
+    const enabled = new Set(
+      intervalsParam ? intervalsParam.split(",") : INTERVAL_KEYS,
+    );
+    const intervalVisibility = Object.fromEntries(
+      INTERVAL_KEYS.map((key) => [key, enabled.has(key)]),
+    );
 
     let showLegend = DEFAULT_SHOW_LEGEND;
     if (legendParam === "0" || legendParam === "false") {
@@ -190,12 +176,10 @@ export class URLParameterManager {
     }
 
     if (intervalVisibility) {
-      const enabled = ["median", "ci50", "ci95"].filter(
-        (key) => intervalVisibility[key],
-      );
+      const enabled = INTERVAL_KEYS.filter((key) => intervalVisibility[key]);
       if (enabled.length === 0) {
         updatedParams.set("intervals", "none");
-      } else if (enabled.length === 3) {
+      } else if (enabled.length === INTERVAL_KEYS.length) {
         updatedParams.delete("intervals");
       } else {
         updatedParams.set("intervals", enabled.join(","));

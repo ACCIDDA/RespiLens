@@ -1,3 +1,4 @@
+import { DEFAULT_INTERVAL_DEFINITIONS } from "../../config/forecastIntervals";
 import {
   Fragment,
   useCallback,
@@ -282,12 +283,21 @@ const quantile = (prediction, q) => {
 };
 
 // A box for a model: next week's median against the latest observed value,
-// and its 95% interval
+// and the available prediction intervals
 const forecastTile = (label, model, forecast, latest, unit) => {
   const p = forecast?.predictions?.["1"];
   const tile = { label: `${label} forecast`, color: colorOf(model) };
   if (!p) return { ...tile, detail: "No forecast" };
   const median = quantile(p, 0.5);
+  const ranges = DEFAULT_INTERVAL_DEFINITIONS.flatMap(
+    ({ label, lowerQuantile, upperQuantile }) => {
+      const low = quantile(p, lowerQuantile);
+      const high = quantile(p, upperQuantile);
+      return Number.isFinite(low) && Number.isFinite(high)
+        ? [`${label} ${unit.format(low)}–${unit.format(high)}`]
+        : [];
+    },
+  );
   const diff = latest ? median - latest.value : null;
   return {
     ...tile,
@@ -300,7 +310,10 @@ const forecastTile = (label, model, forecast, latest, unit) => {
           ? `${Math.round(Math.abs(diff / latest.value) * 100)}%`
           : unit.format(Math.abs(diff)),
     },
-    detail: `Week ending ${formatDate(p.date)}${latest ? ` (${weeksAhead(latest.date, p.date)})` : ""}. 95% interval: ${unit.format(quantile(p, 0.025))}–${unit.format(quantile(p, 0.975))}`,
+    detail: [
+      `Week ending ${formatDate(p.date)}${latest ? ` (${weeksAhead(latest.date, p.date)})` : ""}`,
+      ...ranges,
+    ].join(" · "),
   };
 };
 
@@ -393,6 +406,7 @@ const fluSection = (data, date, stateCode, intervals) => {
     selectedDates: [date],
     showMedian: intervals?.median ?? true,
     show50: intervals?.ci50 ?? true,
+    show80: intervals?.ci80 ?? true,
     show95: intervals?.ci95 ?? true,
     nameSuffix: " peak",
   });

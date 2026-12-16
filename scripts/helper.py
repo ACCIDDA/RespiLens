@@ -13,6 +13,8 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+QUANTILE_LEVELS = (0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)
+
 
 def clean_nan_values(df: pd.DataFrame) -> pd.DataFrame:
     """Purge dfs of JSON-incompatible `NaN` values."""
@@ -118,12 +120,11 @@ def hubverse_df_preprocessor(
     if filter_quantiles:
         # Filter `output_type_id` values
         categorical_ids = ['decrease', 'increase', 'large_decrease', 'large_increase', 'stable'] 
-        numeric_ids = [0.025, 0.25, 0.5, 0.75, 0.975]
         df['output_type_id'] = df['output_type_id'].astype(object)
         # Also valid, date-like values where target is 'peak' something
         numeric_output_ids = pd.to_numeric(df['output_type_id'], errors='coerce')
         is_categorical_id = df['output_type_id'].isin(categorical_ids)
-        is_numeric_id = numeric_output_ids.isin(numeric_ids)
+        is_numeric_id = numeric_output_ids.isin(QUANTILE_LEVELS)
         date_output_ids = pd.to_datetime(df['output_type_id'], errors='coerce')
         is_convertible_to_date = date_output_ids.notna()
         is_peak_week_target = df['target'].astype(str).str.contains('peak week inc flu hosp', na=False)
@@ -135,7 +136,7 @@ def hubverse_df_preprocessor(
     return df
 
 
-def samples_to_quantiles(df: pd.DataFrame, quantile_levels: tuple = (0.025, 0.25, 0.5, 0.75, 0.975)) -> pd.DataFrame:
+def samples_to_quantiles(df: pd.DataFrame, quantile_levels: tuple = QUANTILE_LEVELS) -> pd.DataFrame:
     """
     Summarize `output_type` == sample rows into quantile rows, so sample-only submissions can be displayed.
 
@@ -175,7 +176,7 @@ def samples_to_quantiles(df: pd.DataFrame, quantile_levels: tuple = (0.025, 0.25
 def samples_to_peaks(
     df: pd.DataFrame,
     target_data: pd.DataFrame | None = None,
-    quantile_levels: tuple = (0.025, 0.25, 0.5, 0.75, 0.975),
+    quantile_levels: tuple = QUANTILE_LEVELS,
     short_term_max_horizon: int = 3,
 ) -> dict:
     """
