@@ -388,8 +388,10 @@ def test_nhsn_keeps_weeks_only_in_the_preliminary_data(monkeypatch):
 
     def rows(data_url, query_params=None):
         kept = weeks if "prelim" in data_url else weeks[1:]
+        # Without a column selection, CDC also sends the season
+        season = {} if query_params else {"respseason": "2026-2027"}
         return [
-            {"jurisdiction": "USA", "weekendingdate": f"{week}T00:00:00.000", "totalconfflunewadm": week[-2:]}
+            {"jurisdiction": "USA", "weekendingdate": f"{week}T00:00:00.000", "totalconfflunewadm": week[-2:], **season}
             for week in kept
         ]
 
