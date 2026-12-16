@@ -54,7 +54,7 @@ class NHSNDataProcessor:
         logger.info("Success ✅")
 
         # pre-processing check:
-        # ensure same loc and weekendingdate set between the two
+        # ensure same locs, and that the preliminary data has every week of the final data
         # locs
         unique_regions = set(data['jurisdiction'])
         preliminary_unique_regions = set(preliminary_data['jurisdiction'])
@@ -73,10 +73,9 @@ class NHSNDataProcessor:
             raise ValueError(
                 f"Data contains dates not present in preliminary data: {missing_from_prelim}"
             )
-        if (preliminary_unique_dates - unique_dates): # limit if just prelim has extra dates (this will often be the case as prelim releases new dates earlier)
-            preliminary_data = preliminary_data[
-                preliminary_data['weekendingdate'].isin(unique_dates)
-            ].copy()
+        # Preliminary data is released days before the final data: its extra, newest weeks are kept
+        if newer_dates := (preliminary_unique_dates - unique_dates):
+            logger.info("Weeks only in the preliminary data: %s", sorted(newer_dates))
 
         # Process the data
         # Pipeline #1: key on longform location column name
