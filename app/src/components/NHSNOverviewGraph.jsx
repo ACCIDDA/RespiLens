@@ -40,8 +40,14 @@ const NHSNOverviewGraph = ({ location }) => {
       return { buildTraces: () => [], xRange: null };
     }
 
-    const dates = data.series.dates;
-    const lastDateStr = dates[dates.length - 1];
+    // The preliminary release is often a week ahead of the final one
+    const lastDateStr = [
+      data.series.dates.at(-1),
+      data.preliminary_series?.dates?.at(-1),
+    ]
+      .filter(Boolean)
+      .sort()
+      .at(-1);
     const lastDate = new Date(lastDateStr);
     const twoMonthsAgo = new Date(lastDate);
     twoMonthsAgo.setMonth(twoMonthsAgo.getMonth() - 2);
