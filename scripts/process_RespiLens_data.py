@@ -12,6 +12,8 @@ from processors import FlusightDataProcessor, RSVDataProcessor, COVIDDataProcess
 from nhsn_data_processor import NHSNDataProcessor
 from nssp_data_processor import NSSPDataProcessor
 from forecastchecker_fetch import forecastchecker_fetch
+from evaluation_scores import build_evaluation_files
+from model_info import read_model_info
 from helper import save_json_file, hubverse_df_preprocessor, clean_nan_values, read_time_series
 
 logging.basicConfig(level=logging.INFO)
@@ -19,6 +21,23 @@ logger = logging.getLogger(__name__)
 
 SCRIPT_LOCATION = Path(__file__).resolve().parent
 LOCATIONS_DATA = pd.read_csv(SCRIPT_LOCATION / "locations.csv")
+
+
+def add_model_info(processor, hub_path: str) -> None:
+    metadata = processor.output_dict["metadata.json"]
+    metadata["model_info"] = read_model_info(hub_path, metadata["models"])
+
+
+def save_evaluation(folder: str, hub, target_data: pd.DataFrame, output_path: str, locations_data=None) -> None:
+    logger.info("Scoring forecasts...")
+    for filename, contents in build_evaluation_files(folder, hub, target_data, locations_data).items():
+        save_json_file(
+            pathogen=folder,
+            output_path=output_path,
+            output_filename=filename,
+            file_contents=contents,
+            overwrite=True,
+        )
 
 
 def main():
@@ -80,6 +99,7 @@ def main():
             locations_data=LOCATIONS_DATA,
             target_data=flu_target_data,
         )
+        add_model_info(flu_processor_object, args.flusight_hub_path)
         # Iteratively save output files
         logger.info("Saving flu JSON files...")
         for filename, contents in flu_processor_object.output_dict.items():
@@ -90,6 +110,7 @@ def main():
                 file_contents=contents,
                 overwrite=True
             )
+        save_evaluation("flusight", flu_hub_conn, flu_target_data, args.output_path, LOCATIONS_DATA)
         logger.info("Fetching documents for Forecast Checker...")
         forecastchecker_fetch(hub_path=args.flusight_hub_path, folder_name="flusight", output_path=args.output_path)
         logger.info("Success ✅")
@@ -112,6 +133,7 @@ def main():
             locations_data=LOCATIONS_DATA,
             target_data=rsv_target_data,
         )
+        add_model_info(rsv_processor_object, args.rsv_hub_path)
         # Iteratively save output files
         logger.info("Saving RSV JSON files...")
         for filename, contents in rsv_processor_object.output_dict.items():
@@ -122,6 +144,7 @@ def main():
                 file_contents=contents,
                 overwrite=True
             )
+        save_evaluation("rsvforecasthub", rsv_hub_conn, rsv_target_data, args.output_path, LOCATIONS_DATA)
         logger.info("Fetching documents for Forecast Checker...")
         forecastchecker_fetch(hub_path=args.rsv_hub_path, folder_name="rsvforecasthub", output_path=args.output_path)
         logger.info("Success ✅")
@@ -143,6 +166,7 @@ def main():
             locations_data=LOCATIONS_DATA,
             target_data=covid_target_data,
         )
+        add_model_info(covid_processor_object, args.covid_hub_path)
         # Iteratively save output files
         logger.info("Saving covid19 JSON files...")
         for filename, contents in covid_processor_object.output_dict.items():
@@ -153,6 +177,7 @@ def main():
                 file_contents=contents,
                 overwrite=True
             )
+        save_evaluation("covid19forecasthub", covid_hub_conn, covid_target_data, args.output_path, LOCATIONS_DATA)
         logger.info("Fetching documents for Forecast Checker...")
         forecastchecker_fetch(hub_path=args.covid_hub_path, folder_name="covid19forecasthub", output_path=args.output_path)
         logger.info("Success ✅")
@@ -177,6 +202,7 @@ def main():
             target_data=flu_metrocast_target_data,
             sample_rows=flu_metrocast_raw_df.loc[flu_metrocast_raw_df['output_type'] == 'sample'],
         )
+        add_model_info(flu_metrocast_processor_object, args.flu_metrocast_hub_path)
         # Iteratively save output files
         logger.info("Saving flu metrocast JSON files...")
         for filename, contents in flu_metrocast_processor_object.output_dict.items():
@@ -187,6 +213,7 @@ def main():
                 file_contents=contents,
                 overwrite=True,
             )
+        save_evaluation("flumetrocast", flu_metrocast_hub_conn, flu_metrocast_target_data, args.output_path)
         logger.info("Fetching documents for Forecast Checker...")
         forecastchecker_fetch(hub_path=args.flu_metrocast_hub_path, folder_name="flumetrocast", output_path=args.output_path)
         logger.info("Success ✅")

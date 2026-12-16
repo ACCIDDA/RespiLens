@@ -75,7 +75,7 @@ jobs:
       if: steps.plan.outputs.deploy == 'true'
       run: |
         python -m pip install --upgrade pip
-        pip install pandas numpy pyarrow tqdm requests hubdata jsonschema
+        pip install pandas numpy pyarrow tqdm requests hubdata jsonschema pyyaml
 
     # Hubs being rebuilt whole; the others only for what colors, the snapshot and
     # the PR forecasts read (their config, target data, locations and metadata)

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Stack, Container, Title, Text } from "@mantine/core";
 import { useView } from "../hooks/useView";
+import { useEvaluation } from "../hooks/useEvaluation";
 import { useSurveillanceOverlays } from "../hooks/useSurveillanceOverlays";
 import ChartHeader from "./ChartHeader";
 import SurveillanceOverlayPicker from "./SurveillanceOverlayPicker";
@@ -14,6 +15,7 @@ import ViewSwitchboard from "./ViewSwitchboard";
 import ErrorBoundary from "./ErrorBoundary";
 import FrontPage, {
   FrontPageAnnouncements,
+  EvaluationAnnouncement,
   FluSightStartAnnouncement,
   MetroCastStartAnnouncement,
   StateSummaryAnnouncement,
@@ -47,6 +49,7 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
     availablePeakDates,
     availablePeakModels,
   } = useView();
+  const { isEvaluation } = useEvaluation();
   const plotTarget =
     selectedTarget || (viewType === "fludetailed" ? "wk inc flu hosp" : null);
   const surveillance = useSurveillanceOverlays(
@@ -71,7 +74,7 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
   const [resetCount, setResetCount] = useState(0);
   const handleResetView = () => setResetCount((count) => count + 1);
 
-  const chartAbout = getChartAbout(viewType);
+  const chartAbout = getChartAbout(viewType, isEvaluation);
 
   useEffect(() => {
     const handleResize = () =>
@@ -105,6 +108,7 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
     "RespiLens",
     currentDataset?.fullName || "Forecasts",
     variantLabel,
+    isEvaluation && "Evaluation",
     locationName,
   ]
     .filter(Boolean)
@@ -151,6 +155,7 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
           description={`View ${currentDataset?.fullName || "respiratory disease forecasts"} in RespiLens with model projections, observed trends, and state-level respiratory disease activity.`}
         />
       )}
+      <EvaluationAnnouncement />
       <StateSummaryAnnouncement />
       {currentDataset?.shortName === "flu" && <FluSightStartAnnouncement />}
       {currentDataset?.shortName === "metrocast" && (
@@ -201,6 +206,7 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
                       }
                       surveillanceTraces={surveillance.traces}
                       selectedSurveillance={surveillance.selected}
+                      isEvaluation={isEvaluation}
                       peaks={peaks}
                       availablePeakDates={availablePeakDates}
                       availablePeakModels={availablePeakModels}

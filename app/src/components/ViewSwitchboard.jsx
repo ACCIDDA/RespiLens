@@ -1,5 +1,6 @@
 import { Center, Stack, Loader, Text, Alert, Button } from "@mantine/core";
 import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
+import EvaluationView from "./views/EvaluationView";
 import FluView from "./views/FluView";
 import MetroCastView from "./views/MetroCastView";
 import RSVView from "./views/RSVView";
@@ -27,6 +28,7 @@ const ViewSwitchboard = ({
   surveillancePicker,
   surveillanceTraces,
   selectedSurveillance,
+  isEvaluation,
   peaks,
   availablePeakDates,
   availablePeakModels,
@@ -118,6 +120,8 @@ const ViewSwitchboard = ({
 
   // Render appropriate view based on viewType
   const renderView = () => {
+    if (isEvaluation) return <EvaluationView location={location} />;
+
     switch (viewType) {
       case "fludetailed":
       case "flu_forecasts":

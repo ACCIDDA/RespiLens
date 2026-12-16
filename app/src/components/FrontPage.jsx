@@ -121,10 +121,41 @@ export const StateSummaryAnnouncement = () => (
   />
 );
 
+const EvaluationLink = ({ page, children }) => (
+  <Anchor
+    href={`/forecasts/${page}?eval=table`}
+    fw={700}
+    c="blue.7"
+    style={{ fontSize: "inherit", verticalAlign: "baseline" }}
+  >
+    {children}
+  </Anchor>
+);
+
+// Green banner for the models' evaluation; shown on the front page and on
+// every forecast and surveillance view by DataVisualizationContainer
+export const EvaluationAnnouncement = () => (
+  <Announcement
+    id="evaluation-2026"
+    startDate="2026-12-16T00:00:00"
+    endDate="2027-01-31T23:59:59"
+    announcementType="success"
+    text={
+      <span>
+        RespiLens now shows probabilistic forecast evaluations. Check them out
+        for <EvaluationLink page="flusight">FluSight</EvaluationLink>,{" "}
+        <EvaluationLink page="covid">COVID-19</EvaluationLink> and{" "}
+        <EvaluationLink page="rsv">RSV</EvaluationLink>.
+      </span>
+    }
+  />
+);
+
 // Site notices, rendered full width above the page title (outside the
 // content container) by DataVisualizationContainer
 export const FrontPageAnnouncements = () => (
   <>
+    <EvaluationAnnouncement />
     <StateSummaryAnnouncement />
     <FluSightStartAnnouncement />
     <MetroCastStartAnnouncement />

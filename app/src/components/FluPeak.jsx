@@ -3,6 +3,7 @@ import { usePersistentXRange } from "../hooks/usePersistentXRange";
 import { Stack, useMantineColorScheme } from "@mantine/core";
 import Plot from "react-plotly.js";
 import ModelSelector from "./ModelSelector";
+import { useView } from "../hooks/useView";
 import {
   CHART_CONSTANTS,
   FORECAST_LINE_OFFSET_DAYS,
@@ -157,6 +158,7 @@ const FluPeak = ({
   showOtherGroundTruthSeasons = false,
   colorSeed = null,
 }) => {
+  const { metadata } = useView();
   const { colorScheme } = useMantineColorScheme();
   const groundTruth = data?.ground_truth;
   // Kept across locations (the view remounts while one loads)
@@ -513,6 +515,8 @@ const FluPeak = ({
           setSelectedModels={setSelectedModels}
           activeModels={activePeakModels}
           pendingModels={pendingPeakModels}
+          modelInfo={metadata?.model_info}
+          target="peak inc flu hosp"
           selectedDates={selectedDates}
           colorSeed={colorSeed}
           keyboardShortcut

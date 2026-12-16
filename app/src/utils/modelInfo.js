@@ -1,0 +1,20 @@
+/** Whether a model combines several others. */
+export const isEnsemble = (info) =>
+  Boolean(info?.ensemble || info?.hub_ensemble);
+
+/**
+ * Whether the hub's ensemble may use a model, for one target or any of them.
+ * Ensembles built from the hub's own submissions aren't "left out" of it.
+ * Models without info count as eligible: nothing says otherwise.
+ * @param {Object} [info] - The model's entry in metadata.json's model_info
+ * @param {string|null} [target]
+ */
+export const isEnsembleEligible = (info, target = null) => {
+  if (!info || info.hub_ensemble) return true;
+  if (info.designated === false) return false;
+  return (
+    !target ||
+    !info.designated_targets ||
+    info.designated_targets.includes(target)
+  );
+};

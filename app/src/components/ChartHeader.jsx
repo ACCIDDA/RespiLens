@@ -1,6 +1,7 @@
 import { INTERVAL_KEYS } from "../config/forecastIntervals";
 import { useContext } from "react";
 import {
+  Badge,
   Group,
   Stack,
   Title,
@@ -18,6 +19,7 @@ import {
   IconZoomReset,
 } from "@tabler/icons-react";
 import { useView } from "../hooks/useView";
+import { useEvaluation } from "../hooks/useEvaluation";
 import { getDatasetTitleFromView } from "../utils/datasetUtils";
 import LocationPicker, { MetroCityPicker } from "./LocationPicker";
 import NsspCountyPicker from "./NsspCountyPicker";
@@ -69,8 +71,11 @@ const ChartHeader = ({ onShare, shareCopied, onDownload, onResetView }) => {
 
   const about = useContext(ChartAboutContext);
   const isSurveillance = viewType === "nhsnall" || viewType === "nsspall";
+  const { canEvaluate, isEvaluation, isEveryPlace, shown, setIsEvaluation } =
+    useEvaluation();
+  const hasChart = !isEvaluation || shown !== "table";
   useKeyboardShortcut("r", onResetView);
-  useKeyboardShortcut("d", onDownload);
+  useKeyboardShortcut("d", onDownload, hasChart);
   useKeyboardShortcut(
     "i",
     () =>
@@ -99,9 +104,15 @@ const ChartHeader = ({ onShare, shareCopied, onDownload, onResetView }) => {
           <Text span inherit c="dimmed" fw={400}>
             in
           </Text>{" "}
-          <LocationPicker />
-          {viewType === "nsspall" && <NsspCountyPicker />}
-          {viewType === "metrocast_forecasts" && <MetroCityPicker />}
+          {isEveryPlace ? (
+            "all MetroCast places"
+          ) : (
+            <>
+              <LocationPicker />
+              {viewType === "nsspall" && <NsspCountyPicker />}
+              {viewType === "metrocast_forecasts" && <MetroCityPicker />}
+            </>
+          )}
         </Title>
 
         {/* Each fact stays on one line; facts wrap as whole units */}
@@ -111,7 +122,30 @@ const ChartHeader = ({ onShare, shareCopied, onDownload, onResetView }) => {
           c="dimmed"
           style={{ columnGap: "var(--mantine-spacing-lg)", rowGap: 2 }}
         >
-          {currentDataset?.hasDateSelector && (
+          {canEvaluate && (
+            <Group gap={6} wrap="nowrap">
+              <SegmentedControl
+                size="xs"
+                value={isEvaluation ? "evaluation" : "forecasts"}
+                onChange={(value) => setIsEvaluation(value === "evaluation")}
+                data={[
+                  { value: "forecasts", label: "Forecasts" },
+                  { value: "evaluation", label: "Evaluation" },
+                ]}
+                aria-label="Forecasts, or how past ones scored"
+                style={{ flexShrink: 0 }}
+              />
+              <Badge
+                size="sm"
+                variant="filled"
+                color="red"
+                style={{ flexShrink: 0 }}
+              >
+                New
+              </Badge>
+            </Group>
+          )}
+          {currentDataset?.hasDateSelector && !isEvaluation && (
             <Group gap={6} wrap="nowrap" align="flex-start">
               <Text span size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
                 Forecast date
@@ -150,92 +184,102 @@ const ChartHeader = ({ onShare, shareCopied, onDownload, onResetView }) => {
             />
           </Tooltip>
         )}
-        {viewType === "metrocast_forecasts" && metrocastSpan === "season" && (
-          <Tooltip
-            label="Long-term models show their weekly quantiles and their peak forecast. Hide the quantiles to see the peak alone."
-            openDelay={300}
-          >
-            <Switch
-              size="xs"
-              mr={10}
-              label="Quantiles"
-              checked={showLongTermQuantiles}
-              onChange={(e) =>
-                setShowLongTermQuantiles(e.currentTarget.checked)
-              }
-            />
-          </Tooltip>
+        {viewType === "metrocast_forecasts" &&
+          metrocastSpan === "season" &&
+          !isEvaluation && (
+            <Tooltip
+              label="Long-term models show their weekly quantiles and their peak forecast. Hide the quantiles to see the peak alone."
+              openDelay={300}
+            >
+              <Switch
+                size="xs"
+                mr={10}
+                label="Quantiles"
+                checked={showLongTermQuantiles}
+                onChange={(e) =>
+                  setShowLongTermQuantiles(e.currentTarget.checked)
+                }
+              />
+            </Tooltip>
+          )}
+        {!isEvaluation && (
+          <Popover position="bottom-end" shadow="md" width={360}>
+            <Popover.Target>
+              <Tooltip label="Display options" openDelay={300}>
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size="lg"
+                  aria-label="Display options"
+                >
+                  <IconAdjustmentsHorizontal size={18} />
+                </ActionIcon>
+              </Tooltip>
+            </Popover.Target>
+            <Popover.Dropdown>
+              <ForecastChartControls
+                chartScale={chartScale}
+                setChartScale={setChartScale}
+                intervalVisibility={intervalVisibility}
+                setIntervalVisibility={setIntervalVisibility}
+                showLegend={showLegend}
+                setShowLegend={setShowLegend}
+                showNowcasts={showNowcasts}
+                setShowNowcasts={
+                  !isSurveillance && viewType !== "flu_peak"
+                    ? setShowNowcasts
+                    : null
+                }
+                showSampleTrajectories={showSampleTrajectories}
+                setShowSampleTrajectories={
+                  viewType === "metrocast_forecasts"
+                    ? setShowSampleTrajectories
+                    : null
+                }
+                showOtherGroundTruthSeasons={showOtherGroundTruthSeasons}
+                setShowOtherGroundTruthSeasons={setShowOtherGroundTruthSeasons}
+                disableOtherGroundTruthSeasons={isSurveillance}
+                showIntervals={!isSurveillance}
+                showHistogram={showHistogram}
+                setShowHistogram={
+                  viewType === "flu_forecasts" ? setShowHistogram : null
+                }
+                colorSeed={colorSeed}
+                setColorSeed={!isSurveillance ? setColorSeed : null}
+              />
+            </Popover.Dropdown>
+          </Popover>
         )}
-        <Popover position="bottom-end" shadow="md" width={360}>
-          <Popover.Target>
-            <Tooltip label="Display options" openDelay={300}>
+        {hasChart && (
+          <>
+            <Tooltip label={<ShortcutHint label="Reset axes" shortcut="r" />}>
               <ActionIcon
                 variant="subtle"
-                color="gray"
                 size="lg"
-                aria-label="Display options"
+                color="gray"
+                onClick={onResetView}
+                aria-label="Reset axes"
               >
-                <IconAdjustmentsHorizontal size={18} />
+                <IconZoomReset size={18} />
               </ActionIcon>
             </Tooltip>
-          </Popover.Target>
-          <Popover.Dropdown>
-            <ForecastChartControls
-              chartScale={chartScale}
-              setChartScale={setChartScale}
-              intervalVisibility={intervalVisibility}
-              setIntervalVisibility={setIntervalVisibility}
-              showLegend={showLegend}
-              setShowLegend={setShowLegend}
-              showNowcasts={showNowcasts}
-              setShowNowcasts={
-                !isSurveillance && viewType !== "flu_peak"
-                  ? setShowNowcasts
-                  : null
+            <Tooltip
+              label={
+                <ShortcutHint label="Download chart as PNG" shortcut="d" />
               }
-              showSampleTrajectories={showSampleTrajectories}
-              setShowSampleTrajectories={
-                viewType === "metrocast_forecasts"
-                  ? setShowSampleTrajectories
-                  : null
-              }
-              showOtherGroundTruthSeasons={showOtherGroundTruthSeasons}
-              setShowOtherGroundTruthSeasons={setShowOtherGroundTruthSeasons}
-              disableOtherGroundTruthSeasons={isSurveillance}
-              showIntervals={!isSurveillance}
-              showHistogram={showHistogram}
-              setShowHistogram={
-                viewType === "flu_forecasts" ? setShowHistogram : null
-              }
-              colorSeed={colorSeed}
-              setColorSeed={!isSurveillance ? setColorSeed : null}
-            />
-          </Popover.Dropdown>
-        </Popover>
-        <Tooltip label={<ShortcutHint label="Reset axes" shortcut="r" />}>
-          <ActionIcon
-            variant="subtle"
-            size="lg"
-            color="gray"
-            onClick={onResetView}
-            aria-label="Reset axes"
-          >
-            <IconZoomReset size={18} />
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip
-          label={<ShortcutHint label="Download chart as PNG" shortcut="d" />}
-        >
-          <ActionIcon
-            variant="subtle"
-            size="lg"
-            color="gray"
-            onClick={onDownload}
-            aria-label="Download chart as PNG"
-          >
-            <IconDownload size={18} />
-          </ActionIcon>
-        </Tooltip>
+            >
+              <ActionIcon
+                variant="subtle"
+                size="lg"
+                color="gray"
+                onClick={onDownload}
+                aria-label="Download chart as PNG"
+              >
+                <IconDownload size={18} />
+              </ActionIcon>
+            </Tooltip>
+          </>
+        )}
         <Tooltip
           label={shareCopied ? "Link copied!" : "Copy link to this view"}
         >
@@ -252,9 +296,10 @@ const ChartHeader = ({ onShare, shareCopied, onDownload, onResetView }) => {
         <ChartInfoButton
           about={about}
           hasTargets={hasTargets}
-          hasDates={Boolean(currentDataset?.hasDateSelector)}
-          hasModels={Boolean(currentDataset?.hasModelSelector)}
-          hasIntervals={!isSurveillance}
+          hasDates={Boolean(currentDataset?.hasDateSelector) && !isEvaluation}
+          hasModels={Boolean(currentDataset?.hasModelSelector) && hasChart}
+          hasIntervals={!isSurveillance && !isEvaluation}
+          hasDownload={hasChart}
           singleDate={viewType === "flu_peak"}
         />
       </Group>
