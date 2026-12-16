@@ -388,7 +388,7 @@ body {
   transform: translateX(2px);
 }
 
-/* Chart tiles in a grid (front page, My Plots): no card, just a hairline
+/* Front-page chart tiles: no card, just a hairline
    along the top so neighbouring charts read as separate */
 .respilens-tile {
   border-top: 1px solid var(--respilens-hairline);

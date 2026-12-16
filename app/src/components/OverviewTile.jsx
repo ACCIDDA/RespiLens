@@ -7,7 +7,7 @@ import { IconArrowRight } from "@tabler/icons-react";
 // laptop screen, growing on taller ones
 export const OVERVIEW_CHART_HEIGHT = "clamp(180px, calc(50vh - 205px), 280px)";
 
-// A front-page overview tile, laid out like a My Plots tile: title with a
+// A front-page overview tile has a title with a
 // "View" button beside it, the location and a grey subtitle under it, then
 // the chart or map. No card; a hairline along the top sets tiles apart.
 const OverviewTile = ({

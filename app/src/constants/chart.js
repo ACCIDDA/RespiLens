@@ -248,7 +248,7 @@ export const GROUND_TRUTH_MARKER_SIZE = 5;
 
 // The layout every Plotly chart in the app starts from: app font, spined
 // axes, borderless legend, transparent background. `compact` is for small
-// charts (front-page cards, My Plots tiles). Callers spread it and add their
+// charts like the front-page tiles. Callers spread it and add their
 // own ranges, titles and shapes.
 export const getBaseChartLayout = (colorScheme, { compact = false } = {}) => {
   const axis = getChartAxisStyle(colorScheme);

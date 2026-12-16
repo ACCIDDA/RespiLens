@@ -10,7 +10,6 @@ import { HelmetProvider } from "react-helmet-async";
 import { ViewProvider } from "./contexts/ViewContext";
 import { useView } from "./hooks/useView";
 import DataVisualizationContainer from "./components/DataVisualizationContainer";
-import MyPlots from "./components/myplots/MyPlots";
 import NarrativeBrowser from "./components/narratives/NarrativeBrowser";
 import SlideNarrativeViewer from "./components/narratives/SlideNarrativeViewer";
 import ForecastleGame from "./components/forecastle/ForecastleGame";
@@ -91,7 +90,6 @@ const AppLayout = () => {
             element={<TournamentDashboard tournamentConfig={tournament} />}
           />
         ))}
-        <Route path="/myplots" element={<MyPlots />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/toolbox" element={<ToolsPage />} />
         <Route

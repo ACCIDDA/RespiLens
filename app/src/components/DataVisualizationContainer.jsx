@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { Stack, Container, Title, Text } from "@mantine/core";
 import { useView } from "../hooks/useView";
 import { useSurveillanceOverlays } from "../hooks/useSurveillanceOverlays";
-import { extractPlotData } from "../hooks/extractPlotDataFromURL";
 import ChartHeader from "./ChartHeader";
 import SurveillanceOverlayPicker from "./SurveillanceOverlayPicker";
 import { ChartAboutContext } from "../contexts/ChartAboutContext";
@@ -71,22 +70,6 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
 
   const [resetCount, setResetCount] = useState(0);
   const handleResetView = () => setResetCount((count) => count + 1);
-
-  const [isAdded, setIsAdded] = useState(false);
-  const handleSaveToMyPlots = () => {
-    const plotData = extractPlotData(
-      viewType,
-      window.location.href,
-      data,
-      surveillance.selected.map(({ id }) => id),
-    );
-    // visual cue to signal it has been added
-    setIsAdded(true);
-    // Reset text after 2 seconds
-    setTimeout(() => setIsAdded(false), 2000);
-    // Temporary console feedback for development
-    console.log("Saved the plot", plotData);
-  };
 
   const chartAbout = getChartAbout(viewType);
 
@@ -179,8 +162,6 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
               <Stack gap="lg">
                 <Stack gap="md" style={{ minHeight: "78vh" }}>
                   <ChartHeader
-                    onSave={handleSaveToMyPlots}
-                    isAdded={isAdded}
                     onShare={handleShare}
                     shareCopied={clipboard.copied}
                     onDownload={handleDownload}
