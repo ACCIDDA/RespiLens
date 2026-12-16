@@ -22,7 +22,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pandas pytest jsonschema requests
+          pip install pandas pyarrow pytest jsonschema requests
 
       - name: Run processor unit tests
-        run: python -m pytest tests/test_processors.py tests/test_assign_model_colors.py
+        run: python -m pytest tests/test_processors.py tests/test_assign_model_colors.py tests/test_prepare_target_data.py
