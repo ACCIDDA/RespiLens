@@ -57,15 +57,18 @@ const PendingBadge = ({ pending }) => (
   </Tooltip>
 );
 
-const PERIOD_OPTIONS = [
-  { value: "season", label: "Whole season" },
-  { value: "8", label: "Last 8 weeks" },
-  { value: "selected", label: "Selected dates" },
+const getPeriodOptions = (season) => [
+  { value: "season", label: `Whole ${season} season` },
+  { value: "8", label: `Last 8 weeks of ${season}` },
+  { value: "selected", label: `Selected dates in ${season}` },
 ];
-const SCORED_DATES_NOTE = {
-  8: (scored) => `, last ${scored} forecast dates`,
-  selected: (scored, selected) => `, ${scored} of ${selected} selected dates`,
-};
+const formatDate = (date) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 const MIN_SUBMITTED_OPTIONS = ["0", "25", "50", "75", "90"].map((value) => ({
   value,
   label:
@@ -123,6 +126,19 @@ const ModelSelector = ({
     minSubmitted: Number(options.minSubmitted),
   });
   const hasScores = Boolean(scoreRows) || pageScores.hasScores;
+  const scoredSeason = pageScores.season?.replace("-20", "–");
+  const { scoredDates } = pageScores;
+  const getScoresNote = () => {
+    if (pageScores.error) return "The scores could not be loaded.";
+    if (!pageScores.rows) return "Loading scores…";
+    if (!scoredDates.length)
+      return `No data reported yet to score the selected dates in the ${scoredSeason} season.`;
+    const dates =
+      options.period === "selected"
+        ? `${scoredDates.length} of ${selectedDates.length} selected dates (${scoredDates.map(formatDate).join("; ")})`
+        : `forecasts made ${formatDate(scoredDates[0])} to ${formatDate(scoredDates.at(-1))}`;
+    return `Scores: ${scoredSeason} season, ${dates}, ${pageScores.places}, 4-week-ahead (horizons 0 to 3).`;
+  };
   const scores = useMemo(
     () =>
       new Map(
@@ -348,8 +364,8 @@ const ModelSelector = ({
               {!scoreRows && (
                 <Select
                   size="xs"
-                  w={140}
-                  data={PERIOD_OPTIONS}
+                  w={215}
+                  data={getPeriodOptions(scoredSeason)}
                   value={options.period || "season"}
                   onChange={(value) => setOption("period", value)}
                   allowDeselect={false}
@@ -397,6 +413,11 @@ const ModelSelector = ({
             </>
           )}
         </Group>
+      )}
+      {expanded && hasScores && metric && !scoreRows && (
+        <Text size="xs" c="dimmed">
+          {getScoresNote()}
+        </Text>
       )}
 
       {expanded && (
@@ -577,17 +598,6 @@ const ModelSelector = ({
               best={Math.exp(gradient.min).toPrecision(3)}
               worst={Math.exp(gradient.max).toPrecision(3)}
             />
-          )}
-          {hasScores && metric && !scoreRows && (
-            <Text size="xs" c="dimmed">
-              {pageScores.error
-                ? "The scores could not be loaded."
-                : !pageScores.rows
-                  ? "Loading scores…"
-                  : !pageScores.scoredDates.length
-                    ? "No data reported yet to score the selected dates."
-                    : `${METRICS[metric].label}: ${pageScores.season.replace("-20", "–")} season${SCORED_DATES_NOTE[options.period]?.(pageScores.scoredDates.length, selectedDates.length) ?? ""}, ${pageScores.places}, 4-week-ahead forecasts (horizons 0 to 3)`}
-            </Text>
           )}
           {modelInfo && <ModelInfoNote />}
           {hasDashedLine && (

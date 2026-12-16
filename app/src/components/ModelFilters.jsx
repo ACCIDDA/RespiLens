@@ -4,7 +4,8 @@ import { useModelListOptions } from "../hooks/useModelListOptions";
 const KIND_OPTIONS = [
   { value: "all", label: "All model types" },
   { value: "ensembles", label: "Ensembles only" },
-  { value: "single", label: "Exclude ensembles" },
+  { value: "single", label: "Exclude all ensembles" },
+  { value: "noHub", label: "Exclude ensembles of hub models" },
 ];
 const HUB_OPTIONS = [
   { value: "all", label: "Included or not in hub ensemble" },
@@ -19,7 +20,7 @@ const ModelFilters = () => {
     <>
       <Select
         size="xs"
-        w={170}
+        w={250}
         data={KIND_OPTIONS}
         value={kind}
         onChange={(value) => setOption("kind", value)}

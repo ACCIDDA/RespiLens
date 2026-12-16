@@ -1,4 +1,5 @@
 import { useSessionStorage } from "@mantine/hooks";
+import { DEFAULT_MIN_SUBMITTED } from "../utils/evaluation";
 
 /**
  * How the lists of models are filtered and sorted: [options, setOption].
@@ -13,7 +14,7 @@ export const useModelListOptions = () => {
       hub: "all",
       metric: "",
       period: "season",
-      minSubmitted: "0",
+      minSubmitted: String(DEFAULT_MIN_SUBMITTED),
     },
     getInitialValueInEffect: false,
   });

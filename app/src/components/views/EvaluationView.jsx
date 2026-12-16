@@ -30,6 +30,7 @@ import { useView } from "../../hooks/useView";
 import { isEnsembleEligible, isModelListed } from "../../utils/modelInfo";
 import { getModelColor } from "../../config/datasets";
 import {
+  DEFAULT_MIN_SUBMITTED,
   METRICS,
   evaluateModels,
   getGradient,
@@ -434,7 +435,10 @@ const EvaluationView = ({ location }) => {
       ),
     [metadata],
   );
-  const minSubmitted = Math.min(100, Math.max(0, Number(get("min")) || 0));
+  const minSubmitted = Math.min(
+    100,
+    Math.max(0, Number(get("min") ?? DEFAULT_MIN_SUBMITTED) || 0),
+  );
   // The slider follows the pointer; the scores wait for its release
   const [sliderValue, setSliderValue] = useState(minSubmitted);
   useEffect(() => setSliderValue(minSubmitted), [minSubmitted]);
@@ -674,7 +678,9 @@ const EvaluationView = ({ location }) => {
             label={null}
             value={sliderValue}
             onChange={setSliderValue}
-            onChangeEnd={(value) => update({ min: value || null })}
+            onChangeEnd={(value) =>
+              update({ min: value === DEFAULT_MIN_SUBMITTED ? null : value })
+            }
             thumbLabel="Minimum % of forecasts submitted"
           />
         </Control>

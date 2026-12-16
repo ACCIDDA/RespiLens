@@ -52,6 +52,9 @@ export const getGradient = (values) => {
   };
 };
 
+// As in CDC's reports: models that submitted less aren't scored by default
+export const DEFAULT_MIN_SUBMITTED = 75;
+
 // Only admissions are also scored on the log scale
 export const getTargetMetrics = (target) =>
   Object.keys(METRICS).filter(
