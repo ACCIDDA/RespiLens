@@ -155,8 +155,8 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
           description={`View ${currentDataset?.fullName || "respiratory disease forecasts"} in RespiLens with model projections, observed trends, and state-level respiratory disease activity.`}
         />
       )}
-      <EvaluationAnnouncement />
       <StateSummaryAnnouncement />
+      <EvaluationAnnouncement />
       {currentDataset?.shortName === "flu" && <FluSightStartAnnouncement />}
       {currentDataset?.shortName === "metrocast" && (
         <MetroCastStartAnnouncement />

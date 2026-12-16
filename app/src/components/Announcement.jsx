@@ -14,7 +14,15 @@ import {
 // `endDate` | date for announcement to stop being displayed
 // `text` | text for the announcement
 // `announcementType` | alert, status, update, success or paused
-const Announcement = ({ id, startDate, endDate, text, announcementType }) => {
+// `title` | replaces the type's own ("New:", "Alert:"...)
+const Announcement = ({
+  id,
+  startDate,
+  endDate,
+  text,
+  announcementType,
+  title = null,
+}) => {
   const storageKey = `dismissed-announcement-${id}`;
 
   const [dismissed, setDismissed] = useState(() => {
@@ -55,7 +63,7 @@ const Announcement = ({ id, startDate, endDate, text, announcementType }) => {
     <div className="respilens-notice" data-tone={tone} role="note">
       <Icon size={16} stroke={2} className="respilens-notice-icon" />
       <Text size="sm" lh={1.55} className="respilens-notice-text">
-        <strong>{label}:</strong> {text}
+        <strong>{title ?? `${label}:`}</strong> {text}
       </Text>
       <CloseButton
         size="sm"

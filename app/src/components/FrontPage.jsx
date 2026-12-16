@@ -137,6 +137,7 @@ const EvaluationLink = ({ page, children }) => (
 export const EvaluationAnnouncement = () => (
   <Announcement
     id="evaluation-2026"
+    title="And newer!!!"
     startDate="2026-12-16T00:00:00"
     endDate="2027-01-31T23:59:59"
     announcementType="success"
@@ -155,8 +156,8 @@ export const EvaluationAnnouncement = () => (
 // content container) by DataVisualizationContainer
 export const FrontPageAnnouncements = () => (
   <>
-    <EvaluationAnnouncement />
     <StateSummaryAnnouncement />
+    <EvaluationAnnouncement />
     <FluSightStartAnnouncement />
     <MetroCastStartAnnouncement />
     <Announcement
