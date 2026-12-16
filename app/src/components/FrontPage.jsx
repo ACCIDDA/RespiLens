@@ -145,6 +145,7 @@ export const EvaluationAnnouncement = () => (
       <span>
         RespiLens now shows probabilistic forecast evaluations. Check them out
         for <EvaluationLink page="flusight">FluSight</EvaluationLink>,{" "}
+        <EvaluationLink page="flu-metrocast">Flu MetroCast</EvaluationLink>,{" "}
         <EvaluationLink page="covid">COVID-19</EvaluationLink> and{" "}
         <EvaluationLink page="rsv">RSV</EvaluationLink>.
       </span>
