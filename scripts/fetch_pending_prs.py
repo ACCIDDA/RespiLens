@@ -19,10 +19,9 @@ import tempfile
 from pathlib import Path
 
 import pandas as pd
-from hubdata import connect_hub, connect_target_data
-from hubdata.create_target_data_schema import TargetType
+from hubdata import connect_hub
 
-from helper import clean_nan_values, hubverse_df_preprocessor
+from helper import clean_nan_values, hubverse_df_preprocessor, read_time_series
 from processors import (
     COVIDDataProcessor,
     FluMetrocastDataProcessor,
@@ -151,9 +150,7 @@ def build_pending(hub_key: str, hub_path: Path, output_path: Path, merged_since:
         if df.empty:
             return
 
-    target_data = clean_nan_values(
-        connect_target_data(hub_path=str(hub_path), target_type=TargetType.TIME_SERIES).to_table().to_pandas()
-    )
+    target_data = read_time_series(hub_path)
     if hub_key == "metrocast":
         locations = clean_nan_values(pd.read_csv(hub_path / "auxiliary-data" / "locations.csv"))
     else:

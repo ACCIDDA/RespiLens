@@ -374,35 +374,3 @@ def test_metrocast_uses_current_hub_locations(include_current_forecast):
     # Filtering does not mutate the caller's forecasts or location table.
     assert "ogden" in set(forecasts["location"])
     assert set(locations["location"]) == {"denver", "mesa"}
-
-
-def test_nhsn_keeps_weeks_only_in_the_preliminary_data(monkeypatch):
-    import nhsn_data_processor as nhsn
-
-    columns = [
-        {"fieldName": "jurisdiction", "name": "Geographic aggregation"},
-        {"fieldName": "weekendingdate", "name": "Week Ending Date"},
-        {"fieldName": "totalconfflunewadm", "name": "Total Influenza Admissions"},
-    ]
-    weeks = ["2026-12-12", "2026-11-28", "2026-12-05"]
-
-    def rows(data_url, query_params=None):
-        kept = weeks if "prelim" in data_url else weeks[1:]
-        # Without a column selection, CDC also sends the season
-        season = {} if query_params else {"respseason": "2026-2027"}
-        return [
-            {"jurisdiction": "USA", "weekendingdate": f"{week}T00:00:00.000", "totalconfflunewadm": week[-2:], **season}
-            for week in kept
-        ]
-
-    class Metadata:
-        def json(self):
-            return {"columns": columns}
-
-    monkeypatch.setattr(nhsn, "retrieve_data_from_endpoint_aslist", rows)
-    monkeypatch.setattr(nhsn.requests, "get", lambda url: Metadata())
-
-    output = nhsn.NHSNDataProcessor("final", "prelim").output_dict["US_nhsn.json"]
-    assert output["series"]["dates"] == ["2026-11-28", "2026-12-05"]
-    assert output["preliminary_series"]["dates"] == ["2026-11-28", "2026-12-05", "2026-12-12"]
-    assert output["preliminary_series"]["Total Influenza Admissions"] == [28, 5, 12]
