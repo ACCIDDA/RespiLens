@@ -14,7 +14,6 @@ import {
   IconLayoutDashboard,
   IconTarget,
   IconTool,
-  IconChartScatter,
   IconInfoCircle,
   IconMap2,
 } from "@tabler/icons-react";
@@ -94,12 +93,6 @@ const SidebarNav = ({ onNavigate }) => {
       label: "Toolbox",
       icon: IconTool,
       active: path.startsWith("/toolbox"),
-    },
-    {
-      href: "/myplots",
-      label: "My Plots",
-      icon: IconChartScatter,
-      active: path.startsWith("/myplots"),
     },
   ];
 

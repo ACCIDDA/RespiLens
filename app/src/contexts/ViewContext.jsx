@@ -854,7 +854,7 @@ export const ViewProvider = ({ children }) => {
 
   const handleViewChange = useCallback(
     (newView) => {
-      // Off the chart pages (Forecastle, My Plots...) the remembered view is
+      // Off the chart pages (e.g. Forecastle) the remembered view is
       // not on screen, so picking it again still has to navigate there
       if (isForecastPage && viewType === newView) return;
       handleViewLocationChange(newView);

@@ -14,7 +14,6 @@ import {
 import {
   IconAdjustmentsHorizontal,
   IconShare,
-  IconChartScatter,
   IconDownload,
   IconZoomReset,
 } from "@tabler/icons-react";
@@ -35,14 +34,7 @@ import ForecastChartControls from "./controls/ForecastChartControls";
 // forecast date on the line below (source and freshness are captioned under
 // the chart). Display options and
 // actions on the view stay as quiet icons to the right.
-const ChartHeader = ({
-  onSave,
-  isAdded,
-  onShare,
-  shareCopied,
-  onDownload,
-  onResetView,
-}) => {
+const ChartHeader = ({ onShare, shareCopied, onDownload, onResetView }) => {
   const {
     viewType,
     currentDataset,
@@ -242,17 +234,6 @@ const ChartHeader = ({
             aria-label="Download chart as PNG"
           >
             <IconDownload size={18} />
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip label={isAdded ? "Added!" : "Add to My Plots"}>
-          <ActionIcon
-            variant="subtle"
-            size="lg"
-            color={isAdded ? "green" : "gray"}
-            onClick={onSave}
-            aria-label="Add to My Plots"
-          >
-            <IconChartScatter size={18} />
           </ActionIcon>
         </Tooltip>
         <Tooltip

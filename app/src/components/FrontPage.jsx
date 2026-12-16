@@ -20,23 +20,6 @@ const normalizeFrontPageLocation = (location) => {
   return isFrontPageLocation(code) ? code : "US";
 };
 
-const MyPlotsLink = () => {
-  return (
-    <span>
-      Check out the new{" "}
-      <Anchor
-        href="/myplots"
-        fw={700}
-        c="blue.7"
-        style={{ fontSize: "inherit", verticalAlign: "baseline" }}
-      >
-        My Plots
-      </Anchor>{" "}
-      feature, where you can assemble your own dashboard of saved plots.
-    </span>
-  );
-};
-
 const NsspViewLink = () => {
   return (
     <span>
@@ -151,13 +134,6 @@ export const FrontPageAnnouncements = () => (
       endDate="2026-07-15"
       announcementType="update"
       text={<NsspViewLink />}
-    />
-    <Announcement
-      id="new-myplots-feature"
-      startDate="2026-04-06"
-      endDate="2026-06-30"
-      announcementType={"update"}
-      text={<MyPlotsLink />}
     />
   </>
 );
