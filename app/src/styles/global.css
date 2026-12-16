@@ -128,6 +128,25 @@ body {
   border-radius: 2px;
 }
 
+.respilens-model-selector {
+  padding-top: var(--mantine-spacing-md);
+  border-top: 1px solid var(--respilens-hairline);
+}
+
+.respilens-surveillance-picker + .respilens-model-selector {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.respilens-add-chevron {
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.respilens-inline-picker[aria-expanded="true"] .respilens-add-chevron {
+  transform: rotate(90deg);
+}
+
 .respilens-inline-picker-caret {
   width: 0.7em;
   height: 0.7em;

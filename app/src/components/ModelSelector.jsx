@@ -10,13 +10,9 @@ import {
   CloseButton,
   Tooltip,
   Badge,
-  UnstyledButton,
 } from "@mantine/core";
-import {
-  IconChevronDown,
-  IconChevronRight,
-  IconSearch,
-} from "@tabler/icons-react";
+import { IconSearch } from "@tabler/icons-react";
+import AddPickerButton from "./AddPickerButton";
 import { getModelColor, getModelStyle } from "../config/datasets";
 import { useKeyboardShortcut } from "../hooks/useKeyboardShortcut";
 import ShortcutHint from "./ShortcutHint";
@@ -74,7 +70,7 @@ const ModelSelector = ({
   // The key that jumps to the filter box: true is M, or pass another key
   // (Shift+M is "M") for a page with a second list. Off by default.
   keyboardShortcut = false,
-  title = "Models",
+  title = "Add models",
 }) => {
   const [expanded, setExpanded] = useState(true);
   const [scope, setScope] = useState("all");
@@ -156,30 +152,19 @@ const ModelSelector = ({
     );
   }
 
-  const Chevron = expanded ? IconChevronDown : IconChevronRight;
   return (
-    <Stack
-      gap="sm"
-      mt="md"
-      pt="md"
-      style={{ borderTop: "1px solid var(--respilens-hairline)" }}
-    >
+    <Stack gap="sm" mt="md" className="respilens-model-selector">
       {/* One row: count, filter, scope, then the bulk actions beside them */}
       <Group gap="sm" wrap="wrap">
-        <UnstyledButton
+        <AddPickerButton
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
         >
-          <Group component="span" gap={5} wrap="nowrap">
-            <Chevron size={16} aria-hidden="true" />
-            <Text span fw={600} size="sm">
-              {title}{" "}
-              <Text span c="dimmed" size="sm" fw={400}>
-                {selectedModels.length} of {models.length}
-              </Text>
-            </Text>
-          </Group>
-        </UnstyledButton>
+          {title}
+        </AddPickerButton>
+        <Text span c="dimmed" size="sm">
+          {selectedModels.length} of {models.length}
+        </Text>
         {expanded && (
           <>
             <Tooltip

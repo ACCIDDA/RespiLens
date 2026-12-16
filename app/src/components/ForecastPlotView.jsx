@@ -458,6 +458,7 @@ const ForecastPlotView = ({
       </div>
       <Stack gap={2}>
         <ChartCaption forecastNote />
+        {surveillancePicker}
         <ModelSelector
           models={models}
           selectedModels={selectedModels}
@@ -468,7 +469,6 @@ const ForecastPlotView = ({
           colorSeed={colorSeed}
           keyboardShortcut
         />
-        {surveillancePicker}
       </Stack>
     </Stack>
   );

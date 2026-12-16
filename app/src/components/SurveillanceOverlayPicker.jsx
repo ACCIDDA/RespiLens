@@ -10,9 +10,9 @@ import {
   Stack,
   Text,
   TextInput,
-  UnstyledButton,
 } from "@mantine/core";
-import { IconPlus, IconSearch } from "@tabler/icons-react";
+import { IconSearch } from "@tabler/icons-react";
+import AddPickerButton from "./AddPickerButton";
 
 export default function SurveillanceOverlayPicker({ overlay }) {
   const [search, setSearch] = useState("");
@@ -25,7 +25,7 @@ export default function SurveillanceOverlayPicker({ overlay }) {
   const selected = new Set(overlay.selected.map(({ id }) => id));
 
   return (
-    <Group gap="xs" fz="sm" mt="md">
+    <Group gap="xs" fz="sm" mt="md" className="respilens-surveillance-picker">
       <Popover
         position="bottom-start"
         width="min(380px, calc(100vw - 48px))"
@@ -35,10 +35,7 @@ export default function SurveillanceOverlayPicker({ overlay }) {
         onClose={() => setSearch("")}
       >
         <Popover.Target>
-          <UnstyledButton className="respilens-inline-picker">
-            Add surveillance{" "}
-            <IconPlus className="respilens-inline-picker-caret" />
-          </UnstyledButton>
+          <AddPickerButton>Add surveillance</AddPickerButton>
         </Popover.Target>
         <Popover.Dropdown>
           <Stack gap="xs">

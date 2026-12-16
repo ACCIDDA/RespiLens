@@ -912,6 +912,7 @@ const MetroCastView = ({
       />
       <Stack gap={2}>
         <ChartCaption forecastNote />
+        {surveillancePicker}
         <ModelSelector
           models={models}
           selectedModels={selectedModels}
@@ -923,7 +924,6 @@ const MetroCastView = ({
           selectedDates={selectedDates}
           keyboardShortcut
         />
-        {surveillancePicker}
       </Stack>
     </Stack>
   );
