@@ -1,0 +1,22 @@
+.strand {
+  display: block;
+  width: 100%;
+  height: 32px;
+  pointer-events: none;
+}
+
+.bulb {
+  filter: drop-shadow(0 1px 3px currentColor);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bulb {
+    animation: twinkle 3s ease-in-out infinite;
+  }
+}
+
+@keyframes twinkle {
+  50% {
+    opacity: 0.5;
+  }
+}

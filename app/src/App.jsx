@@ -19,6 +19,7 @@ import ForecastCheckerDashboard from "./components/forecastchecker/ForecastCheck
 import Documentation from "./components/forecastchecker/Documentation";
 import TournamentDashboard from "./components/tournament/TournamentDashboard";
 import AnalyticsTracker from "./components/AnalyticsTracker";
+import ChristmasLights from "./components/layout/ChristmasLights";
 import UnifiedAppShell from "./components/layout/UnifiedAppShell";
 import ReportingDelayPage from "./components/reporting/ReportingDelayPage";
 import ToolsPage from "./components/tools/ToolsPage";
@@ -47,7 +48,7 @@ const ForecastApp = () => {
       </Center>
     );
   }
-  return <DataVisualizationContainer />;
+  return <DataVisualizationContainer aboveHeader={<ChristmasLights />} />;
 };
 
 // /forecasts/... and /surveillance/...: a mistyped hub, view or state used

@@ -22,7 +22,7 @@ import Seo from "./Seo";
 import { resolvePlotLocationDisplayName } from "../utils/plotLocationDisplay";
 import { downloadChartPng } from "../utils/downloadChartPng";
 
-const DataVisualizationContainer = ({ disableSeo = false }) => {
+const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
   const {
     selectedLocation,
     data,
@@ -123,6 +123,7 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
           />
         )}
         <FrontPageAnnouncements />
+        {aboveHeader}
         <Container size="xl" pt="md" pb="xl" style={{ maxWidth: "1400px" }}>
           <Stack gap="lg">
             <Title order={2} fz={{ base: 20, sm: 24 }} fw={600}>
@@ -158,6 +159,7 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
       {currentDataset?.shortName === "metrocast" && (
         <MetroCastStartAnnouncement />
       )}
+      {aboveHeader}
       <ChartAboutContext.Provider value={chartAbout}>
         <ChartResetContext.Provider value={resetCount}>
           <ChartRangeContext.Provider value={rangeStore}>
