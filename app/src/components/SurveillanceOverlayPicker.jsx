@@ -25,7 +25,7 @@ export default function SurveillanceOverlayPicker({ overlay }) {
   const selected = new Set(overlay.selected.map(({ id }) => id));
 
   return (
-    <Group gap="xs" fz="sm">
+    <Group gap="xs" fz="sm" mt="md">
       <Popover
         position="bottom-start"
         width="min(380px, calc(100vw - 48px))"

@@ -62,6 +62,7 @@ const ForecastPlotView = ({
   requireTarget = true,
   activeModels: activeModelsOverride = null,
   extraTraces = null,
+  surveillancePicker,
   surveillanceTraces = NO_OVERLAYS,
   plotOverlay = null,
   layoutOverrides = null,
@@ -467,6 +468,7 @@ const ForecastPlotView = ({
           colorSeed={colorSeed}
           keyboardShortcut
         />
+        {surveillancePicker}
       </Stack>
     </Stack>
   );

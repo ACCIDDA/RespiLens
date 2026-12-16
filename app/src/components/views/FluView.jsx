@@ -22,6 +22,7 @@ const FluView = ({
   windowSize,
   getDefaultRange,
   selectedTarget,
+  surveillancePicker,
   surveillanceTraces,
   peaks,
   availablePeakDates,
@@ -266,6 +267,7 @@ const FluView = ({
       requireTarget={requireTarget}
       activeModels={activeModels}
       extraTraces={extraTraces}
+      surveillancePicker={surveillancePicker}
       surveillanceTraces={surveillanceTraces}
       plotOverlay={
         histogramVisible && targetEndDates.length > 1 ? (

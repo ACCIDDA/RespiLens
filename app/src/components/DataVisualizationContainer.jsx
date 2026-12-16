@@ -167,10 +167,6 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
                     onDownload={handleDownload}
                     onResetView={handleResetView}
                   />
-                  <SurveillanceOverlayPicker
-                    key={`${viewType}:${plotTarget}`}
-                    overlay={surveillance}
-                  />
                   <div ref={chartAreaRef} style={{ flex: 1, minHeight: 0 }}>
                     <ViewSwitchboard
                       viewType={viewType}
@@ -190,6 +186,12 @@ const DataVisualizationContainer = ({ disableSeo = false }) => {
                       setSelectedColumns={setSelectedColumns}
                       windowSize={windowSize}
                       selectedTarget={selectedTarget}
+                      surveillancePicker={
+                        <SurveillanceOverlayPicker
+                          key={`${viewType}:${plotTarget}`}
+                          overlay={surveillance}
+                        />
+                      }
                       surveillanceTraces={surveillance.traces}
                       selectedSurveillance={surveillance.selected}
                       peaks={peaks}

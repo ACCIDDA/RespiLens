@@ -749,6 +749,7 @@ const MetroCastView = ({
   windowSize,
   getDefaultRange,
   selectedTarget,
+  surveillancePicker,
   surveillanceTraces,
   selectedSurveillance = NO_OVERLAYS,
 }) => {
@@ -922,6 +923,7 @@ const MetroCastView = ({
           selectedDates={selectedDates}
           keyboardShortcut
         />
+        {surveillancePicker}
       </Stack>
     </Stack>
   );
