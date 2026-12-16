@@ -709,14 +709,12 @@ const EvaluationView = ({ location }) => {
         location, the relative scores compare each pair of models on the
         forecasts they both submitted. The absolute scores use all the forecasts
         a model submitted.
-        {isMetrocast && (
-          <b>
-            {" "}
-            {forecastSpan === "4wk"
-              ? "Only the 4-week-ahead target (horizons 0–3) is scored."
-              : "Weekly forecasts are scored at all horizons. Peak forecasts are not scored."}
-          </b>
-        )}
+        <b>
+          {" "}
+          {forecastSpan === "4wk"
+            ? "RespiLens evaluation scores 4-week-ahead forecasts, on horizons 0 to 3."
+            : "RespiLens evaluation scores full-season weekly forecasts at all horizons. Peak forecasts are not scored."}
+        </b>
       </Text>
 
       {!selection ? (

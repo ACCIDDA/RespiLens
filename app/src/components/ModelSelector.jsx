@@ -586,7 +586,7 @@ const ModelSelector = ({
                   ? "Loading scores…"
                   : !pageScores.scoredDates.length
                     ? "No data reported yet to score the selected dates."
-                    : `${METRICS[metric].label}: ${pageScores.season.replace("-20", "–")} season${SCORED_DATES_NOTE[options.period]?.(pageScores.scoredDates.length, selectedDates.length) ?? ""}, ${pageScores.places}, ${pageScores.horizons}`}
+                    : `${METRICS[metric].label}: ${pageScores.season.replace("-20", "–")} season${SCORED_DATES_NOTE[options.period]?.(pageScores.scoredDates.length, selectedDates.length) ?? ""}, ${pageScores.places}, 4-week-ahead forecasts (horizons 0 to 3)`}
             </Text>
           )}
           {modelInfo && <ModelInfoNote />}
