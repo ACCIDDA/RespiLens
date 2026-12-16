@@ -21,6 +21,14 @@ def clean_nan_values(df: pd.DataFrame) -> pd.DataFrame:
     return df.replace({np.nan: None})
 
 
+def read_time_series(hub_path: str | Path) -> pd.DataFrame:
+    """A hub's time-series target data; the Parquet file when there is also a CSV (FluSight's is outdated)."""
+    path = Path(hub_path) / "target-data" / "time-series.parquet"
+    if path.is_file():
+        return clean_nan_values(pd.read_parquet(path))
+    return clean_nan_values(pd.read_csv(path.with_suffix(".csv"), dtype={"location": str}))
+
+
 def _task_values(task_ids: dict, key: str) -> list:
     spec = task_ids.get(key, {})
     return (spec.get('required') or []) + (spec.get('optional') or [])

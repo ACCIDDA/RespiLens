@@ -54,10 +54,10 @@ def forecastchecker_fetch(hub_path: str, folder_name: str, output_path: str) -> 
     target_dir = hub / "target-data"
     ts_csv = target_dir / "time-series.csv"
     ts_parquet = target_dir / "time-series.parquet"
-    if ts_csv.is_file():
-        time_series_file = ts_csv
-    elif ts_parquet.is_file():
+    if ts_parquet.is_file():
         time_series_file = ts_parquet
+    elif ts_csv.is_file():
+        time_series_file = ts_csv
     else:
         raise FileNotFoundError(
             f"Missing required time-series file (.csv or .parquet) in: {target_dir}"

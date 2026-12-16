@@ -6,15 +6,13 @@ import pandas as pd
 import sys
 from pathlib import Path
 from hubdata import connect_hub
-from hubdata import connect_target_data
-from hubdata.create_target_data_schema import TargetType
 
 
 from processors import FlusightDataProcessor, RSVDataProcessor, COVIDDataProcessor, FluMetrocastDataProcessor
 from nhsn_data_processor import NHSNDataProcessor
 from nssp_data_processor import NSSPDataProcessor
 from forecastchecker_fetch import forecastchecker_fetch
-from helper import save_json_file, hubverse_df_preprocessor, clean_nan_values
+from helper import save_json_file, hubverse_df_preprocessor, clean_nan_values, read_time_series
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -74,7 +72,7 @@ def main():
         flu_hubverse_df = clean_nan_values(hubverse_df_preprocessor(
             flu_hub_conn.to_table().to_pandas(), filter_nowcasts=False, tasks=flu_hub_conn.tasks
         ))
-        flu_target_data = clean_nan_values(connect_target_data(hub_path=args.flusight_hub_path, target_type=TargetType.TIME_SERIES).to_table().to_pandas()) 
+        flu_target_data = read_time_series(args.flusight_hub_path)
         logger.info("Success ✅")
         # Initialize converter object
         flu_processor_object = FlusightDataProcessor(
@@ -106,7 +104,7 @@ def main():
         rsv_hubverse_df = clean_nan_values(hubverse_df_preprocessor(
             rsv_hub_conn.to_table().to_pandas(), filter_nowcasts=False, tasks=rsv_hub_conn.tasks
         ))
-        rsv_target_data = clean_nan_values(connect_target_data(hub_path=args.rsv_hub_path, target_type=TargetType.TIME_SERIES).to_table().to_pandas()) 
+        rsv_target_data = read_time_series(args.rsv_hub_path)
         logger.info("Success ✅")
         # Initialize converter object
         rsv_processor_object = RSVDataProcessor(
@@ -137,7 +135,7 @@ def main():
         covid_hubverse_df = clean_nan_values(hubverse_df_preprocessor(
             covid_hub_conn.to_table().to_pandas(), filter_nowcasts=False, tasks=covid_hub_conn.tasks
         ))
-        covid_target_data = clean_nan_values(connect_target_data(hub_path=args.covid_hub_path, target_type=TargetType.TIME_SERIES).to_table().to_pandas())
+        covid_target_data = read_time_series(args.covid_hub_path)
         logger.info("Success ✅")
         # Initialize converter object
         covid_processor_object = COVIDDataProcessor(
@@ -170,7 +168,7 @@ def main():
             flu_metrocast_raw_df, filter_nowcasts=False, tasks=flu_metrocast_hub_conn.tasks
         ))
         flu_metrocast_locations_data = clean_nan_values(pd.read_csv(Path(args.flu_metrocast_hub_path) / 'auxiliary-data/locations.csv')) # DEP: metrocast still pulls hub locations.csv
-        flu_metrocast_target_data = clean_nan_values(connect_target_data(hub_path=args.flu_metrocast_hub_path, target_type=TargetType.TIME_SERIES).to_table().to_pandas())
+        flu_metrocast_target_data = read_time_series(args.flu_metrocast_hub_path)
         logger.info("Success ✅")
         # Initialize converter object
         flu_metrocast_processor_object = FluMetrocastDataProcessor(
