@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Badge,
   Box,
   Checkbox,
   Group,
@@ -46,12 +47,17 @@ export default function SurveillanceOverlayPicker({
   return (
     <Stack gap="sm" mt="md" className="respilens-surveillance-picker">
       <Group gap="xs">
-        <AddPickerButton
-          aria-expanded={expanded}
-          onClick={() => setExpanded((open) => !open)}
-        >
-          Add surveillance
-        </AddPickerButton>
+        <Group gap={6} wrap="nowrap">
+          <AddPickerButton
+            aria-expanded={expanded}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            Add surveillance
+          </AddPickerButton>
+          <Badge size="sm" variant="filled" color="red">
+            Beta
+          </Badge>
+        </Group>
         {overlay.selected.map(
           ({ id, source, label, color, geography, location }) => (
             <Pill
