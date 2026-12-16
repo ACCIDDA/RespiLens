@@ -91,6 +91,11 @@ jobs:
         done
         for job in $(jobs -p); do wait "$job" || exit 1; done
 
+    - name: Prepare the hubs' target data
+      if: steps.plan.outputs.deploy == 'true'
+      run: |
+        python scripts/prepare_target_data.py FluSight-forecast-hub rsv-forecast-hub covid19-forecast-hub flu-metrocast
+
     - name: Take the live site's data
       if: steps.plan.outputs.deploy == 'true' && steps.plan.outputs.base_run != ''
       run: |
