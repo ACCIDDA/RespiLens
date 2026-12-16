@@ -192,8 +192,11 @@ const useQuantileForecastTraces = ({
       groundTruthTrace.hovertemplate = `<b>${groundTruthLabel}</b><br>Date: %{x}<br>Value: <b>${groundTruthValueFormat}${valueSuffix}</b><extra></extra>`;
     }
 
+    // Each model's entry goes on its first drawn date, which may not be the
+    // first selected one
+    const modelsInLegend = new Set();
     const modelTraces = selectedModels.flatMap((model) =>
-      selectedDates.flatMap((date, dateIndex) => {
+      selectedDates.flatMap((date) => {
         const forecastsForDate = forecasts[date] || {};
         const forecast = forecastsForDate[target]?.[model];
         if (!forecast || forecast.type !== "quantile") return [];
@@ -369,7 +372,7 @@ const useQuantileForecastTraces = ({
             ? "dash"
             : "solid";
         const traceName = pending ? `${model} (PR #${pending.pr})` : model;
-        const isFirstDate = dateIndex === 0;
+        const needsLegendEntry = !modelsInLegend.has(model);
 
         const traces = [];
 
@@ -409,7 +412,7 @@ const useQuantileForecastTraces = ({
               color: modelColor,
               symbol: modelStyle.marker,
             },
-            showlegend: showLegendForFirstDate ? isFirstDate : false,
+            showlegend: showLegendForFirstDate && needsLegendEntry,
             legendgroup: model,
             text: hoverTexts,
             hovertemplate: "%{text}",
@@ -432,12 +435,13 @@ const useQuantileForecastTraces = ({
             type: "scatter",
             mode: "lines",
             line: { color: modelColor, width: modelLineWidth, dash: modelDash },
-            showlegend: showLegendForFirstDate ? isFirstDate : false,
+            showlegend: showLegendForFirstDate && needsLegendEntry,
             legendgroup: model,
             hoverinfo: "skip",
           });
         }
 
+        if (traces.length > 0) modelsInLegend.add(model);
         return traces;
       }),
     );
