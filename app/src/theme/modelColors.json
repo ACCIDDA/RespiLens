@@ -204,5 +204,6 @@
   "fjordhest-ensemble": { "color": "#bcbd22" },
   "fonz-wardweather": { "color": "#0b6e4f" },
   "influcast-peak_gbm": { "color": "#b35900", "marker": "square", "dashed": true },
+  "nkrishna-weekly": { "color": "#e377c2", "marker": "diamond" },
   "reasonspire-lagQR": { "color": "#ad1f77", "marker": "diamond" }
 }
