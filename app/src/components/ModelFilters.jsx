@@ -7,9 +7,9 @@ const KIND_OPTIONS = [
   { value: "single", label: "Exclude ensembles" },
 ];
 const HUB_OPTIONS = [
-  { value: "all", label: "Hub ensemble: all" },
-  { value: "in", label: "Hub ensemble: included" },
-  { value: "out", label: "Hub ensemble: not included" },
+  { value: "all", label: "Included or not in hub ensemble" },
+  { value: "in", label: "Included in hub ensemble" },
+  { value: "out", label: "Not included in hub ensemble" },
 ];
 
 /** Filters a list of models by type and by use in the hub's ensemble. */
@@ -28,7 +28,7 @@ const ModelFilters = () => {
       />
       <Select
         size="xs"
-        w={215}
+        w={240}
         data={HUB_OPTIONS}
         value={hub}
         onChange={(value) => setOption("hub", value)}
