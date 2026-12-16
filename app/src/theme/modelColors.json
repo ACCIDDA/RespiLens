@@ -131,6 +131,7 @@
   "NU-PGF_FLUH": { "color": "#b35900", "marker": "square" },
   "NU_Baselines-logrw": { "color": "#7fb800", "marker": "square", "dashed": true },
   "NU_Baselines-naive": { "color": "#ff7f0e", "marker": "square", "dashed": true },
+  "NU_Baselines-trend": { "color": "#ad1f77", "marker": "square", "dashed": true },
   "NU_UCSD-GLEAM_AI_FLUH": { "color": "#bcbd22", "marker": "square" },
   "OHTJHU-BM": { "color": "#ad1f77", "dashed": true },
   "OHTJHU-FLUFFHEAD": { "color": "#bcbd22", "marker": "diamond" },
