@@ -167,7 +167,7 @@ const COLUMNS = [
   {
     key: "submittedPercent",
     label: "Submitted",
-    help: "Percent of all scored forecasts (date, horizon and location) that this model submitted.",
+    help: "Percent of all forecasts (date, horizon and location) that this model submitted, including weeks not reported yet.",
     digits: 1,
     suffix: "%",
     highestFirst: true,

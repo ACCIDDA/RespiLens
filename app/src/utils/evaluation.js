@@ -91,9 +91,13 @@ const relativeScores = (scores, models, cells, baselineIndex) => {
   return logMeans.map((value) => Math.exp(value - logMeans[baselineIndex]));
 };
 
-// The forecasts that can be scored: those at least one model made
-const getCells = (file, { from, to, only, horizon, location }) => {
-  const { models, dates, horizons, locations, wis } = file;
+// The forecasts at least one model made: by default, those that can be scored
+const getCells = (
+  file,
+  { from, to, only, horizon, location },
+  isMade = (at) => file.wis[at] !== null,
+) => {
+  const { models, dates, horizons, locations } = file;
   const size = getSize(file);
   const cells = [];
   dates.forEach((date, d) => {
@@ -103,8 +107,7 @@ const getCells = (file, { from, to, only, horizon, location }) => {
       locations.forEach((place, l) => {
         if (location ? place !== location : place === "US") return;
         const cell = (d * horizons.length + i) * locations.length + l;
-        if (models.some((_, m) => wis[m * size + cell] !== null))
-          cells.push(cell);
+        if (models.some((_, m) => isMade(m * size + cell))) cells.push(cell);
       });
     });
   });
@@ -125,19 +128,26 @@ const getCells = (file, { from, to, only, horizon, location }) => {
 export const selectForecasts = (file, options) => {
   const size = getSize(file);
   const { models, wis } = file;
+  // Submitted for a week already reported or not
+  const unscored = new Set(file.unscored);
+  const isSubmitted = (at) => wis[at] !== null || unscored.has(at);
   const offsets = models.map((_, m) => m * size);
   const cells = getCells(file, options);
-  const submitted = offsets.map((offset) =>
-    cells.reduce((n, cell) => n + (wis[offset + cell] !== null ? 1 : 0), 0),
+  const possible = getCells(file, options, isSubmitted);
+  const submittedPercent = offsets.map(
+    (offset) =>
+      (100 * possible.filter((cell) => isSubmitted(offset + cell)).length) /
+      possible.length,
   );
-  const active = models.map((_, m) => m).filter((m) => submitted[m] > 0);
+  const isScored = (m) => cells.some((cell) => wis[offsets[m] + cell] !== null);
+  const active = models.map((_, m) => m).filter(isScored);
   const included = active.filter(
-    (m) => (100 * submitted[m]) / cells.length >= options.minSubmitted,
+    (m) => submittedPercent[m] >= options.minSubmitted,
   );
   // The baseline is what the others are relative to, even when left out
   const baseline = models.indexOf(file.baseline);
   const compared =
-    included.includes(baseline) || !submitted[baseline]
+    included.includes(baseline) || !active.includes(baseline)
       ? included
       : [...included, baseline];
   return {
@@ -153,7 +163,7 @@ export const selectForecasts = (file, options) => {
       }),
     total: cells.length,
     modelCount: active.length,
-    submitted,
+    submittedPercent,
     offsets,
     included,
     compared,
@@ -175,7 +185,7 @@ const getRelative = ({ file, offsets, compared, baseline }, key, cells) => {
 
 /** One row of scores per included model. */
 export const evaluateModels = (selection) => {
-  const { file, cells, total, submitted, offsets, included } = selection;
+  const { file, cells, submittedPercent, offsets, included } = selection;
   const relativeWis = getRelative(selection, "wis", cells);
   const logRelativeWis = getRelative(selection, "log_wis", cells);
 
@@ -211,8 +221,7 @@ export const evaluateModels = (selection) => {
       spread: (sums.wis - over - under) / count,
       coverage50: (100 * in50) / count,
       coverage95: (100 * in95) / count,
-      submitted: submitted[m],
-      submittedPercent: (100 * submitted[m]) / total,
+      submittedPercent: submittedPercent[m],
     };
   });
 };

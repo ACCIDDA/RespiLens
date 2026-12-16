@@ -116,10 +116,14 @@ def _compact(value: float) -> float | int | None:
     return int(value) if value.is_integer() else value
 
 
-def _file(scores: pd.DataFrame, baseline: str, ensemble: str, abbreviations: dict) -> dict:
-    """Every metric as one flat list over models x dates x horizons x locations."""
+def _file(scores: pd.DataFrame, submitted: pd.DataFrame, baseline: str, ensemble: str, abbreviations: dict) -> dict:
+    """Every metric as one flat list over models x dates x horizons x locations, and "unscored": the
+    positions in it of the forecasts submitted for weeks without a reported value (yet)."""
     axes = [sorted(scores[column].unique().tolist()) for column in FORECAST]
-    grid = scores.set_index(FORECAST).reindex(pd.MultiIndex.from_product(axes, names=FORECAST))
+    every = pd.MultiIndex.from_product(axes, names=FORECAST)
+    grid = scores.set_index(FORECAST).reindex(every)
+    made = np.unique(every.get_indexer(pd.MultiIndex.from_frame(submitted[FORECAST].astype(scores[FORECAST].dtypes))))
+    unscored = made[(made >= 0) & grid["wis"].isna().to_numpy()[made]]
     models, dates, horizons, locations = axes
     return {
         "baseline": baseline, "ensemble": ensemble,
@@ -127,6 +131,7 @@ def _file(scores: pd.DataFrame, baseline: str, ensemble: str, abbreviations: dic
         "locations": [abbreviations.get(location, location) for location in locations],
         **{metric: [_compact(value) for value in grid[metric].tolist()]
            for metric in ("wis", "bias", "ae", "covered", "log_wis") if metric in grid},
+        "unscored": unscored.tolist(),
     }
 
 
@@ -142,6 +147,26 @@ def _read(hub, output_type: str, targets: dict, last_observed: str) -> pd.DataFr
     for column in ("reference_date", "target_end_date"):
         df[column] = df[column].dt.strftime("%Y-%m-%d").astype("category")
     return df
+
+
+def _read_unreported(hub, output_type: str, targets: dict, last_observed: str) -> pd.DataFrame:
+    """Which forecasts were submitted by the last reported week for the weeks after it."""
+    last = pd.Timestamp(last_observed).date()
+    df = hub.to_table(
+        columns=["model_id", "reference_date", "target_end_date", "location", "target"],
+        filter=(pc.field("output_type") == output_type) & pc.field("target").isin(list(targets))
+        & (pc.field("target_end_date") > last) & (pc.field("reference_date") <= last) & pc.field("value").is_valid(),
+    ).to_pandas(strings_to_categorical=True, date_as_object=False).drop_duplicates()
+    df["horizon"] = ((df["target_end_date"] - df["reference_date"]).dt.days // 7).astype("int16")
+    df["reference_date"] = df["reference_date"].dt.strftime("%Y-%m-%d")
+    return df
+
+
+def _season(reference_dates: pd.Series) -> pd.Series:
+    """Seasons run from August."""
+    return reference_dates.map(
+        lambda d: f"{int(d[:4]) - (d[5:7] < '08')}-{int(d[:4]) + (d[5:7] >= '08')}"
+    ).astype(str)
 
 
 def build_evaluation_files(
@@ -169,17 +194,21 @@ def build_evaluation_files(
         df = _read(hub, output_type, config["targets"], last_observed)
         if output_type == "quantile":
             df = df[df["horizon"] <= MAX_HORIZON]
-        # Seasons run from August
-        season = df["reference_date"].map(
-            lambda d: f"{int(d[:4]) - (d[5:7] < '08')}-{int(d[:4]) + (d[5:7] >= '08')}"
-        ).astype(str)
+        season = _season(df["reference_date"])
+        unreported = _read_unreported(hub, output_type, config["targets"], last_observed)
+        unreported_season = _season(unreported["reference_date"])
         for (season_name, target), rows in df.groupby([season, "target"], observed=True):
             excluded = [loc for s, t, loc in config.get("excluded", ()) if (s, t) == (season_name, target)]
             rows = rows[~rows["location"].isin(excluded) & rows["value"].notna()]
             if rows.empty or target not in latest.index.levels[0]:
                 continue
             key, scale, log = config["targets"][target]
-            scores = _score(*get_quantiles(rows, levels), levels, latest.xs(target), scale, log)
+            forecasts, values = get_quantiles(rows, levels)
+            scores = _score(forecasts, values, levels, latest.xs(target), scale, log)
+            submitted = pd.concat([
+                forecasts[~np.isnan(values).any(axis=1)][FORECAST].astype({"reference_date": str}),
+                unreported.loc[(unreported_season == season_name) & (unreported["target"] == target), FORECAST],
+            ])
             is_long = scores["model_id"].isin(scores.loc[scores["horizon"] > MAX_HORIZON, "model_id"].unique())
             long_ensemble = config.get("long_ensemble")
             for span, part, baseline, ensemble in (
@@ -187,12 +216,16 @@ def build_evaluation_files(
                 # No baseline goes past 4 weeks: scored relative to the long-term ensemble
                 ("season", scores[is_long], long_ensemble, long_ensemble),
             ):
+                # As CDC does, leave out the dates the hub made no baseline for (a few models submitted anyway)
+                part = part[part["reference_date"].isin(
+                    submitted.loc[submitted["model_id"] == baseline, "reference_date"]
+                )]
                 if part.empty:
                     continue
                 if ensemble not in set(part["model_id"]):
                     ensemble = config.get("past_ensemble", ensemble)
                 name = f"evaluation_{season_name}_{key}{'_season' if span == 'season' else ''}"
-                files[f"{name}.json"] = _file(part, baseline, ensemble, abbreviations)
+                files[f"{name}.json"] = _file(part, submitted, baseline, ensemble, abbreviations)
                 index.setdefault(target, {}).setdefault(span, {})[season_name] = name
         del df
     files["evaluation.json"] = {
