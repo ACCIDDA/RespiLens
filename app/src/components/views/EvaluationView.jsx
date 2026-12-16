@@ -688,20 +688,6 @@ const EvaluationView = ({ location }) => {
       </Group>
 
       <Text size="xs" c="dimmed" maw={820}>
-        Not all models forecast every date and location. Relative scores compare
-        each pair of models on the forecasts they both submitted, following
-        CDC&apos;s method. The other scores use all the forecasts a model
-        submitted.
-        {isMetrocast && (
-          <b>
-            {" "}
-            {forecastSpan === "4wk"
-              ? "Only the 4-week-ahead target (horizons 0–3) is scored."
-              : "Weekly forecasts are scored at all horizons. Peak forecasts are not scored."}
-          </b>
-        )}
-      </Text>
-      <Text size="xs" c="dimmed" maw={820}>
         RespiLens displays standard metrics for probabilistic epidemic forecast
         evaluation. Read more:{" "}
         <Reference doi="10.1371/journal.pcbi.1008618">
@@ -719,7 +705,18 @@ const EvaluationView = ({ location }) => {
         <Reference doi="10.1038/s41467-024-50601-9">
           Mathis et al. (2024)
         </Reference>{" "}
-        on forecast evaluation.
+        on forecast evaluation. As not all models forecast every date and
+        location, the relative scores compare each pair of models on the
+        forecasts they both submitted. The absolute scores use all the forecasts
+        a model submitted.
+        {isMetrocast && (
+          <b>
+            {" "}
+            {forecastSpan === "4wk"
+              ? "Only the 4-week-ahead target (horizons 0–3) is scored."
+              : "Weekly forecasts are scored at all horizons. Peak forecasts are not scored."}
+          </b>
+        )}
       </Text>
 
       {!selection ? (
