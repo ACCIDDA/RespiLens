@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { onPlainClick } from "../utils/linkClick";
 import { useMemo, useState } from "react";
 import { geoAlbersUsa, geoMercator, geoPath } from "d3-geo";
 import { NSSP_MAP_COLORS } from "../utils/nsspMap";
@@ -22,6 +24,7 @@ const NSSPGeoMap = ({
   projectionKind,
   featureInsets,
   onFeatureClick,
+  getFeatureUrl,
   isFeatureClickable,
   getFeatureKey,
   getFeatureLabel,
@@ -29,6 +32,25 @@ const NSSPGeoMap = ({
   getFeatureCallout,
   glowOnHover = false,
 }) => {
+  // Comparison maps select a row locally. Navigation maps also have a URL.
+  const featureProps = (feature, isClickable) => {
+    if (!isClickable) return {};
+    const activate = () => onFeatureClick(feature);
+    const to = getFeatureUrl?.(feature);
+    return {
+      ...(to
+        ? { to, onClick: onPlainClick(activate) }
+        : { role: "button", onClick: activate }),
+      tabIndex: 0,
+      onKeyDown: (event) => {
+        if (event.key === " " || (!to && event.key === "Enter")) {
+          event.preventDefault();
+          activate();
+        }
+      },
+    };
+  };
+
   const [activeCalloutKey, setActiveCalloutKey] = useState(null);
   const [hoveredFeatureKey, setHoveredFeatureKey] = useState(null);
   const pathGenerator = useMemo(() => {
@@ -122,9 +144,8 @@ const NSSPGeoMap = ({
           : true;
         const cursor = isClickable ? "pointer" : "not-allowed";
         const isInsetHovered = inset && hoveredFeatureKey === key;
-        const activate = () => {
-          if (isClickable) onFeatureClick(feature);
-        };
+        const props = featureProps(feature, isClickable);
+        const Feature = props.to ? Link : "g";
         const shape = (
           <path
             key={key}
@@ -138,7 +159,7 @@ const NSSPGeoMap = ({
             stroke={NSSP_MAP_COLORS.outline}
             strokeWidth={0.8}
             style={{ cursor, transition: "fill 150ms ease" }}
-            onClick={inset ? undefined : activate}
+            onClick={inset || props.to ? undefined : props.onClick}
             onMouseEnter={
               inset
                 ? undefined
@@ -163,23 +184,23 @@ const NSSPGeoMap = ({
           </path>
         );
 
-        if (!inset) return shape;
+        if (!inset) {
+          return props.to ? (
+            <Link key={key} {...props} aria-label={label}>
+              {shape}
+            </Link>
+          ) : (
+            shape
+          );
+        }
 
         const [[left, top], [right, bottom]] = inset;
         return (
-          <g
+          <Feature
             key={key}
-            role={isClickable ? "button" : undefined}
-            tabIndex={isClickable ? 0 : undefined}
+            {...props}
             aria-label={label}
-            style={{ cursor }}
-            onClick={activate}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                activate();
-              }
-            }}
+            style={{ cursor, color: "inherit", textDecoration: "none" }}
             onMouseEnter={() => {
               if (isClickable) setHoveredFeatureKey(key);
             }}
@@ -207,7 +228,7 @@ const NSSPGeoMap = ({
             >
               {feature.properties.NAME}
             </text>
-          </g>
+          </Feature>
         );
       })}
 
@@ -249,29 +270,18 @@ const NSSPGeoMap = ({
             ? NSSP_MAP_COLORS.hover
             : getFeatureFill(feature);
 
-          const activate = () => {
-            if (isClickable) {
-              onFeatureClick(feature);
-            }
-          };
+          const props = featureProps(feature, isClickable);
+          const Feature = props.to ? Link : "g";
 
           return (
-            <g
+            <Feature
               key={`callout-${key}`}
+              {...props}
               data-feature-callout={key}
               data-hide-in-export={hideInExport || undefined}
-              role={isClickable ? "button" : undefined}
-              tabIndex={isClickable ? 0 : undefined}
               aria-label={featureLabel}
               aria-disabled={!isClickable || undefined}
               style={{ cursor: isClickable ? "pointer" : "not-allowed" }}
-              onClick={activate}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  activate();
-                }
-              }}
               onMouseEnter={() => {
                 if (isClickable) {
                   setActiveCalloutKey(key);
@@ -332,7 +342,7 @@ const NSSPGeoMap = ({
               >
                 {label}
               </text>
-            </g>
+            </Feature>
           );
         },
       )}

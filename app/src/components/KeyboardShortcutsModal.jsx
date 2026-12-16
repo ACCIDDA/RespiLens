@@ -63,7 +63,7 @@ export const ShortcutList = ({
     hasHubModels && { keys: ["Shift", "M"], label: "Filter hub models" },
     hasIntervals && {
       keys: ["I"],
-      label: "Cycle intervals: all, 50% + median, median",
+      label: "Cycle intervals from all bands to median only",
     },
     { keys: ["R"], label: "Reset axes" },
     hasDownload && { keys: ["D"], label: "Download the chart" },

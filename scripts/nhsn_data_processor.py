@@ -47,10 +47,10 @@ class NHSNDataProcessor:
         """Fetches, processes, and structures NHSN data into self.output_dict"""
         # Get data + metadata 
         logger.info("Retrieving NHSN data from %s...", self.data_url)
-        data = self._prepare_dataset(data_url=self.data_url)
         cdc_metadata = requests.get(self.metadata_url).json()
-        preliminary_data = self._prepare_dataset(data_url=self.preliminary_data_url)
+        data = self._prepare_dataset(self.data_url, cdc_metadata)
         preliminary_cdc_metadata = requests.get(self.preliminary_metadata_url).json()
+        preliminary_data = self._prepare_dataset(self.preliminary_data_url, preliminary_cdc_metadata)
         logger.info("Success ✅")
 
         # pre-processing check:
@@ -182,11 +182,21 @@ class NHSNDataProcessor:
 
         logger.info("Success ✅")
 
-    def _prepare_dataset(self, data_url: str) -> pd.DataFrame:
+    def _prepare_dataset(self, data_url: str, metadata: dict) -> pd.DataFrame:
         """Download and normalize one NHSN dataset."""
-        data = pd.DataFrame(retrieve_data_from_endpoint_aslist(data_url=data_url)) # read from endpoint
+        fields = [
+            column['fieldName'] for column in metadata['columns']
+            if not column['name'].strip().lower().startswith((
+                'percent change in ',
+                'absolute change in the percent hospitals reporting ',
+            ))
+            and not column['fieldName'].endswith(('hosprepabove80pct', 'hosprepabove90pct'))
+            and column['fieldName'] != 'respseason'
+        ]
+        data = pd.DataFrame(retrieve_data_from_endpoint_aslist(
+            data_url=data_url, query_params={'$select': ','.join(fields)}
+        ))
         non_numeric_cols = ['jurisdiction', 'weekendingdate'] # make numeric cols not strings
-        data = data.drop(columns=['respseason'])
         for col in data.columns:
             if col not in non_numeric_cols:
                 data[col] = pd.to_numeric(data[col], errors='raise')
@@ -199,7 +209,8 @@ class NHSNDataProcessor:
     def _replace_column_names(self, data: pd.DataFrame, cdc_metadata: dict) -> pd.DataFrame:
         """Replace short-form column names with long-form column names"""
         column_name_map = {
-                col_info['fieldName']: col_info['name']
+                # The preliminary feed adds an extra space before "Influenza Admissions".
+                col_info['fieldName']: col_info['name'].replace('Hospitals Reporting  ', 'Hospitals Reporting ')
                 for col_info in cdc_metadata['columns']
             }
         return data.rename(columns=column_name_map, errors="ignore")

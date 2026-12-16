@@ -1,3 +1,4 @@
+import { DEFAULT_INTERVAL_DEFINITIONS } from "../config/forecastIntervals";
 import { getModelStyle } from "../config/datasets";
 import { hexToRgba } from "./modelColorUtils";
 import { describePending } from "./pendingForecasts";
@@ -5,7 +6,7 @@ import { describePending } from "./pendingForecasts";
 /**
  * Peak forecasts (FluSight's "peak inc flu hosp" and "peak week inc flu
  * hosp") as Plotly traces: per model and forecast date, a marker at the
- * median peak size in the median peak week, with whiskers for the 50% and 95%
+ * median peak size in the median peak week, with whiskers for the 50%, 80%, and 95%
  * intervals of both. Used by the peak view and the state summary, which adds
  * them to its admissions chart (`nameSuffix` keeps them apart in its legend).
  * MetroCast passes its own targets (peaks computed from the long-term models'
@@ -20,6 +21,7 @@ export const buildPeakForecastTraces = ({
   colorSeed = null,
   showMedian = true,
   show50 = true,
+  show80 = true,
   show95 = true,
   nameSuffix = "",
   sizeTarget = "peak inc flu hosp",
@@ -62,7 +64,7 @@ export const buildPeakForecastTraces = ({
       const intensityData = dateData[sizeTarget]?.[model];
       if (!intensityData || !intensityData.predictions) return;
 
-      // extract confidence intervals
+      // extract prediction intervals
       const iPreds = intensityData.predictions;
       const getVal = (q) => {
         const idx = iPreds.quantiles.indexOf(q);
@@ -70,11 +72,6 @@ export const buildPeakForecastTraces = ({
       };
 
       const medianVal = getVal(0.5);
-      const low95 = getVal(0.025);
-      const high95 = getVal(0.975);
-      const low50 = getVal(0.25);
-      const high50 = getVal(0.75);
-
       if (medianVal === null) return;
 
       const timingData = dateData[weekTarget]?.[model];
@@ -86,40 +83,14 @@ export const buildPeakForecastTraces = ({
       const dateArray = tPreds["peak week"] || tPreds["values"];
       const probArray = tPreds["probabilities"];
 
-      let bestDateStr = null;
-      let lowDate95 = null,
-        highDate95 = null;
-      let lowDate50 = null,
-        highDate50 = null;
-
-      if (dateArray && probArray) {
-        let cumulativeProb = 0;
-        let medianIdx = -1,
-          q025Idx = -1,
-          q975Idx = -1,
-          q25Idx = -1,
-          q75Idx = -1;
-        for (let i = 0; i < probArray.length; i++) {
-          cumulativeProb += probArray[i];
-
-          if (q025Idx === -1 && cumulativeProb >= 0.025) q025Idx = i;
-          if (q25Idx === -1 && cumulativeProb >= 0.25) q25Idx = i;
-          if (medianIdx === -1 && cumulativeProb >= 0.5) medianIdx = i;
-          if (q75Idx === -1 && cumulativeProb >= 0.75) q75Idx = i;
-          if (q975Idx === -1 && cumulativeProb >= 0.975) q975Idx = i;
-        }
-        if (medianIdx === -1) medianIdx = probArray.length - 1;
-        if (q975Idx === -1) q975Idx = probArray.length - 1;
-        if (q75Idx === -1) q75Idx = probArray.length - 1;
-
-        bestDateStr = dateArray[medianIdx];
-        lowDate95 = dateArray[q025Idx !== -1 ? q025Idx : 0];
-        highDate95 = dateArray[q975Idx];
-        lowDate50 = dateArray[q25Idx !== -1 ? q25Idx : 0];
-        highDate50 = dateArray[q75Idx];
-      } else if (dateArray && dateArray.length > 0) {
-        bestDateStr = dateArray[Math.floor(dateArray.length / 2)];
-      }
+      const weekAt = (q) => {
+        if (!probArray?.length) return null;
+        let cumulative = 0;
+        const index = probArray.findIndex((p) => (cumulative += p) >= q);
+        return dateArray?.[index < 0 ? probArray.length - 1 : index];
+      };
+      const bestDateStr =
+        weekAt(0.5) ?? dateArray?.[Math.floor(dateArray.length / 2)];
       if (!bestDateStr) return;
 
       const normalizedDate = bestDateStr;
@@ -132,88 +103,45 @@ export const buildPeakForecastTraces = ({
 
       const dynamicColor = hexToRgba(baseColorHex, alpha);
 
-      if (show50 || show95) {
-        // 95% vertical whisker (hosp)
-        if (show95 && low95 !== null && high95 !== null) {
-          traces.push({
-            x: [normalizedDate, normalizedDate],
-            y: [low95, high95],
-            mode: "lines+markers",
-            line: {
-              color: dynamicColor,
-              width: 1,
-              dash: "dash",
-            },
-            marker: {
-              symbol: "line-ew",
-              color: dynamicColor,
-              size: capSize,
-              line: {
-                width: 1,
-                color: dynamicColor,
-              },
-            },
-            legendgroup: model + nameSuffix,
-            showlegend: false,
-            hoverinfo: "skip",
-          });
+      const timingRows = [];
+      const burdenRows = [];
+      const visible = { ci50: show50, ci80: show80, ci95: show95 };
+      for (const { key, label, lowerQuantile, upperQuantile } of [
+        ...DEFAULT_INTERVAL_DEFINITIONS,
+      ].reverse()) {
+        if (!visible[key]) continue;
+        const size = [getVal(lowerQuantile), getVal(upperQuantile)];
+        const weeks = [weekAt(lowerQuantile), weekAt(upperQuantile)];
+        const capped = key === "ci95";
+        const width = { ci95: 1, ci80: compact ? 1.6 : 2.5, ci50: width50 }[
+          key
+        ];
+        const whisker = (x, y, symbol) => ({
+          x,
+          y,
+          mode: capped ? "lines+markers" : "lines",
+          line: { color: dynamicColor, width, dash: capped ? "dash" : "solid" },
+          marker: {
+            symbol,
+            color: dynamicColor,
+            size: capSize,
+            line: { width: 1, color: dynamicColor },
+          },
+          legendgroup: model + nameSuffix,
+          showlegend: false,
+          hoverinfo: "skip",
+        });
+        if (size.every(Number.isFinite)) {
+          traces.push(
+            whisker([normalizedDate, normalizedDate], size, "line-ew"),
+          );
+          burdenRows.unshift(
+            `${label}: [${size.map((v) => formatValue(v)).join(" - ")}]<br>`,
+          );
         }
-
-        // 50% vertical whisker (hosp)
-        if (show50 && low50 !== null && high50 !== null) {
-          traces.push({
-            x: [normalizedDate, normalizedDate],
-            y: [low50, high50],
-            mode: "lines",
-            line: {
-              color: dynamicColor,
-              width: width50,
-              dash: "6px, 3px",
-            },
-            legendgroup: model + nameSuffix,
-            showlegend: false,
-            hoverinfo: "skip",
-          });
-        }
-
-        // 95% horizontal whisker (dates)
-        if (show95 && lowDate95 && highDate95) {
-          traces.push({
-            x: [lowDate95, highDate95],
-            y: [medianVal, medianVal],
-            mode: "lines+markers",
-            line: {
-              color: dynamicColor,
-              width: 1,
-              dash: "dash",
-            },
-            marker: {
-              symbol: "line-ns",
-              color: dynamicColor,
-              size: capSize,
-              line: { width: 1, color: dynamicColor },
-            },
-            legendgroup: model + nameSuffix,
-            showlegend: false,
-            hoverinfo: "skip",
-          });
-        }
-
-        // 50% horizontal whisker (dates)
-        if (show50 && lowDate50 && highDate50) {
-          traces.push({
-            x: [lowDate50, highDate50],
-            y: [medianVal, medianVal],
-            mode: "lines",
-            line: {
-              color: dynamicColor,
-              width: width50,
-              dash: "6px, 3px",
-            },
-            legendgroup: model + nameSuffix,
-            showlegend: false,
-            hoverinfo: "skip",
-          });
+        if (weeks.every(Boolean)) {
+          traces.push(whisker(weeks, [medianVal, medianVal], "line-ns"));
+          timingRows.unshift(`${label}: [${weeks.join(" - ")}]<br>`);
         }
       }
       if (showMedian) {
@@ -222,29 +150,17 @@ export const buildPeakForecastTraces = ({
         pointColors.push(dynamicColor);
       }
 
-      const timing50 = `${lowDate50} - ${highDate50}`;
-      const timing95 = `${lowDate95} - ${highDate95}`;
       const formattedMedian = formatValue(medianVal);
-      const formatted50 = `${formatValue(low50)} - ${formatValue(high50)}`;
-      const formatted95 = `${formatValue(low95)} - ${formatValue(high95)}`;
-
-      const timing50Row = show50 ? `50% CI: [${timing50}]<br>` : "";
-      const timing95Row = show95 ? `95% CI: [${timing95}]<br>` : "";
-      const burden50Row = show50 ? `50% CI: [${formatted50}]<br>` : "";
-      const burden95Row = show95 ? `95% CI: [${formatted95}]<br>` : "";
-
       hoverTexts.push(
         `${model}<br>` +
           (pointPending ? `<i>${describePending(pointPending)}</i><br>` : "") +
           `<b>Peak timing:</b><br>` +
           `Median Week: <b>${bestDateStr}</b><br>` +
-          timing50Row +
-          timing95Row +
+          timingRows.join("") +
           `<span style="border-bottom: 1px solid #ccc; display: block; margin: 5px 0;"></span>` +
           `<b>${sizeLabel}:</b><br>` +
           `Median: <b>${formattedMedian}</b><br>` +
-          burden50Row +
-          burden95Row +
+          burdenRows.join("") +
           `<span style="color: #ffffff; font-size: 0.8em">predicted as of ${refDate}</span>`,
       );
     });

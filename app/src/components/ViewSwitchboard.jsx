@@ -24,6 +24,9 @@ const ViewSwitchboard = ({
   setSelectedModels,
   windowSize,
   selectedTarget,
+  surveillancePicker,
+  surveillanceTraces,
+  selectedSurveillance,
   peaks,
   availablePeakDates,
   availablePeakModels,
@@ -131,6 +134,8 @@ const ViewSwitchboard = ({
             windowSize={windowSize}
             getDefaultRange={getDefaultRange}
             selectedTarget={selectedTarget}
+            surveillancePicker={surveillancePicker}
+            surveillanceTraces={surveillanceTraces}
             peaks={peaks}
             availablePeakDates={availablePeakDates}
             availablePeakModels={availablePeakModels}
@@ -151,6 +156,8 @@ const ViewSwitchboard = ({
             windowSize={windowSize}
             getDefaultRange={getDefaultRange}
             selectedTarget={selectedTarget}
+            surveillancePicker={surveillancePicker}
+            surveillanceTraces={surveillanceTraces}
           />
         );
 
@@ -167,6 +174,8 @@ const ViewSwitchboard = ({
             windowSize={windowSize}
             getDefaultRange={getDefaultRange}
             selectedTarget={selectedTarget}
+            surveillancePicker={surveillancePicker}
+            surveillanceTraces={surveillanceTraces}
           />
         );
 
@@ -180,6 +189,8 @@ const ViewSwitchboard = ({
       case "metrocast_forecasts":
         return (
           <MetroCastView
+            key={data?.metadata?.abbreviation}
+            selectedSurveillance={selectedSurveillance}
             data={data}
             metadata={metadata}
             selectedDates={selectedDates}
@@ -189,6 +200,8 @@ const ViewSwitchboard = ({
             windowSize={windowSize}
             getDefaultRange={getDefaultRange}
             selectedTarget={selectedTarget}
+            surveillancePicker={surveillancePicker}
+            surveillanceTraces={surveillanceTraces}
           />
         );
 

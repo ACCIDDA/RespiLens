@@ -1,13 +1,16 @@
-// The interval sets the "I" shortcut steps through: everything, the median
-// with its 50% band, then the median alone. Keys a chart lacks are dropped,
-// and sets that end up identical are merged.
-const PRESETS = [["median", "ci50", "ci95"], ["median", "ci50"], ["median"]];
+// Drop the widest band at each step. Charts with fewer bands skip duplicates.
+const PRESETS = [
+  ["median", "ci50", "ci80", "ci95"],
+  ["median", "ci50", "ci80"],
+  ["median", "ci50"],
+  ["median"],
+];
 
 const visibleKeys = (visibility, keys) =>
   keys.filter((key) => visibility?.[key]);
 
 // `keys`: the interval keys the chart offers. `presets` swaps in other sets
-// for charts whose keys aren't median / ci50 / ci95. Any state that isn't
+// for charts whose keys aren't median / ci50 / ci80 / ci95. Any state that isn't
 // one of the sets (say, only the 95% band) goes to the first, so I always
 // lands somewhere predictable.
 export const nextIntervalVisibility = (current, keys, presets = PRESETS) => {

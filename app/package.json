@@ -8,6 +8,7 @@
     "build": "vite build",
     "build:staging": "vite build --mode staging",
     "lint": "eslint .",
+    "test:intervals": "node scripts/test-forecast-intervals.mjs",
     "test:scoringutils": "node scripts/test-scoringutils-wis.mjs",
     "preview": "vite preview",
     "format": "prettier . --write",

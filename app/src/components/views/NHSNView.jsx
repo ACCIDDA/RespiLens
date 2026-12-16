@@ -25,6 +25,7 @@ import {
 import { useView } from "../../hooks/useView";
 import { useChartReset } from "../../hooks/useChartReset";
 import {
+  nhsnDefaultColumnsByTarget,
   nhsnTargetsToColumnsMap, // groupings
   nhsnNameToSlugMap, // { longform: shortform } map
   nhsnSlugToNameMap, // { shortform: longform } map
@@ -47,33 +48,8 @@ const nhsnYAxisLabelMap = {
   "Hospital Admissions (%)": "Percent (%)",
   "Bed Capacity (count)": "Bed Count",
   "Bed Capacity (%)": "Percent (%)",
-};
-
-// Helper function to get default columns for a given target
-const getDefaultColumnsForTarget = (target) => {
-  const defaultsMap = {
-    "Hospital Admissions (count)": [
-      "Total COVID-19 Admissions",
-      "Total Influenza Admissions",
-      "Total RSV Admissions",
-    ],
-    "Hospital Admissions (rate)": [
-      "Total number of COVID-19 Admissions per 100,000 population",
-      "Total number of Influenza Admissions per 100,000 population",
-      "Total number of RSV Admissions per 100,000 population",
-    ],
-    "Hospital Admissions (%)": [
-      "Percent Adult COVID-19 Admissions",
-      "Percent Adult Influenza Admissions",
-      "Percent Adult RSV Admissions",
-    ],
-    "Bed Capacity (count)": [
-      "Number of Inpatient Beds",
-      "Number of Inpatient Beds Occupied",
-    ],
-    "Bed Capacity (%)": ["Percent Inpatient Beds Occupied"],
-  };
-  return defaultsMap[target] || [];
+  "Hospitals Reporting (count)": "Number of Hospitals Reporting",
+  "Hospitals Reporting (%)": "Percent of Hospitals Reporting",
 };
 
 const NHSNView = ({ location }) => {
@@ -109,8 +85,8 @@ const NHSNView = ({ location }) => {
   }, [selectedTarget, allDataColumns]);
 
   const defaultColumns = useMemo(() => {
-    const defaults = getDefaultColumnsForTarget(selectedTarget).filter((col) =>
-      filteredAvailableColumns.includes(col),
+    const defaults = (nhsnDefaultColumnsByTarget[selectedTarget] || []).filter(
+      (col) => filteredAvailableColumns.includes(col),
     );
     if (defaults.length > 0) return defaults;
     return filteredAvailableColumns.length > 0
@@ -485,7 +461,7 @@ const NHSNView = ({ location }) => {
           title: nhsnYAxisLabelMap[selectedTarget] || "Value",
         }),
       },
-      showlegend: showLegend ?? selectedColumns.length < 15,
+      showlegend: showLegend ?? true,
       legend: {
         ...base.legend,
         ...(hasPreliminary && {

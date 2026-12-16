@@ -66,7 +66,8 @@ const StateSummaryIndex = () => {
     [data],
   );
   const hasDistricts = (code) => withDistricts.has(SUMMARY_STATES[code]?.name);
-  const open = (code) => code && navigate(`/summary/${code}`);
+  const summaryUrl = (code) => `/summary/${code}`;
+  const open = (code) => code && navigate(summaryUrl(code));
 
   return (
     <>
@@ -119,6 +120,7 @@ const StateSummaryIndex = () => {
                   isFeatureClickable={(f) =>
                     Boolean(SUMMARY_STATES[f.properties.STUSAB])
                   }
+                  getFeatureUrl={(f) => summaryUrl(f.properties.STUSAB)}
                   onFeatureClick={(f) => open(f.properties.STUSAB)}
                   getFeatureCallout={getNsspUsFeatureCallout}
                 />

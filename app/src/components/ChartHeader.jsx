@@ -1,3 +1,4 @@
+import { INTERVAL_KEYS } from "../config/forecastIntervals";
 import { useContext } from "react";
 import {
   Group,
@@ -13,7 +14,6 @@ import {
 import {
   IconAdjustmentsHorizontal,
   IconShare,
-  IconChartScatter,
   IconDownload,
   IconZoomReset,
 } from "@tabler/icons-react";
@@ -34,14 +34,7 @@ import ForecastChartControls from "./controls/ForecastChartControls";
 // forecast date on the line below (source and freshness are captioned under
 // the chart). Display options and
 // actions on the view stay as quiet icons to the right.
-const ChartHeader = ({
-  onSave,
-  isAdded,
-  onShare,
-  shareCopied,
-  onDownload,
-  onResetView,
-}) => {
+const ChartHeader = ({ onShare, shareCopied, onDownload, onResetView }) => {
   const {
     viewType,
     currentDataset,
@@ -82,13 +75,15 @@ const ChartHeader = ({
     "i",
     () =>
       setIntervalVisibility(
-        nextIntervalVisibility(intervalVisibility, ["median", "ci50", "ci95"]),
+        nextIntervalVisibility(intervalVisibility, INTERVAL_KEYS),
       ),
     !isSurveillance,
   );
   const hasTargets = availableTargets?.length > 0;
   const datasetTitle =
-    getDatasetTitleFromView(viewType) || currentDataset?.fullName;
+    viewType === "flu_peak"
+      ? "FluSight peak forecasts"
+      : getDatasetTitleFromView(viewType) || currentDataset?.fullName;
 
   return (
     <Group justify="space-between" align="flex-start" wrap="nowrap" gap="md">
@@ -239,17 +234,6 @@ const ChartHeader = ({
             aria-label="Download chart as PNG"
           >
             <IconDownload size={18} />
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip label={isAdded ? "Added!" : "Add to My Plots"}>
-          <ActionIcon
-            variant="subtle"
-            size="lg"
-            color={isAdded ? "green" : "gray"}
-            onClick={onSave}
-            aria-label="Add to My Plots"
-          >
-            <IconChartScatter size={18} />
           </ActionIcon>
         </Tooltip>
         <Tooltip

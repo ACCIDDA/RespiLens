@@ -6,6 +6,8 @@ import { ViewContext } from "./ViewContextObject";
 import { APP_CONFIG, DATASETS } from "../config";
 import { getDataPath } from "../utils/paths";
 import { getLatestMergedDate } from "../utils/pendingForecasts";
+import { SURVEILLANCE_PARAM } from "../utils/surveillanceOverlays";
+import { getMetrocastHsaLocation } from "../utils/nsspGeo";
 import {
   buildForecastUrl,
   getForecastRouteError,
@@ -193,6 +195,7 @@ const buildStandardLocationCatalog = (metadata) => {
 
 const buildMetroLocationCatalog = (metadata) => {
   const exactLocations = new Set();
+  const hsaByLocation = {};
   const parentStateByLocation = {};
   const stateLocationByAbbreviation = {};
 
@@ -202,6 +205,7 @@ const buildMetroLocationCatalog = (metadata) => {
     .forEach((entry) => {
       const locationId = entry.abbreviation;
       const locationName = entry.location_name;
+      hsaByLocation[locationId] = getMetrocastHsaLocation(entry);
       const parentStateAbbreviation =
         METRO_SUBAREA_TO_STATE_ABBREVIATION[locationId] ||
         METRO_STATE_MAP[locationName] ||
@@ -219,6 +223,7 @@ const buildMetroLocationCatalog = (metadata) => {
     });
 
   return {
+    hsaByLocation,
     exactLocations,
     parentStateByLocation,
     stateLocationByAbbreviation,
@@ -527,7 +532,13 @@ export const ViewProvider = ({ children }) => {
   );
 
   // A pending date write belongs to the view it was made in
-  useEffect(() => () => clearTimeout(dateUrlTimerRef.current), [viewType]);
+  useEffect(
+    () => () => {
+      clearTimeout(dateUrlTimerRef.current);
+      dateUrlTimerRef.current = null;
+    },
+    [viewType],
+  );
 
   const updateDatasetParams = useCallback(
     (params) => {
@@ -537,6 +548,8 @@ export const ViewProvider = ({ children }) => {
     },
     [viewType, urlManager],
   );
+  const currentDatasetUpdate = useRef(updateDatasetParams);
+  currentDatasetUpdate.current = updateDatasetParams;
 
   const modelsForView = useMemo(() => {
     if (viewType === "fludetailed") {
@@ -705,31 +718,45 @@ export const ViewProvider = ({ children }) => {
     }
   }, [loading, availableTargets, selectedTarget]);
 
-  const handleLocationSelect = (newLocation, county = null) => {
+  const getLocationUrl = (newLocation) => {
     const currentDataset = urlManager.getDatasetFromView(viewType);
-    setLocationMessage(null);
-    setNsspCounty(county);
-    const nextUrl = buildForecastUrl({
+    return buildForecastUrl({
       viewType,
+      hasNsspHsa: locationCatalogs.nsspall?.exactLocations.has(
+        locationCatalogs.metrocast_forecasts?.hsaByLocation[newLocation],
+      ),
       location:
         newLocation ||
         currentDataset?.defaultLocation ||
         APP_CONFIG.defaultLocation,
       searchParams,
     });
+  };
+
+  const handleLocationSelect = (newLocation, county = null) => {
+    setLocationMessage(null);
+    setNsspCounty(county);
+    const nextUrl = getLocationUrl(newLocation);
     navigate(nextUrl, { replace: true });
     setSelectedLocation(newLocation);
   };
 
   const handleTargetSelect = (target) => {
-    if (!target) return;
+    if (!target || target === selectedTarget) return;
+    const hasPendingDates = dateUrlTimerRef.current !== null;
+    clearTimeout(dateUrlTimerRef.current);
+    dateUrlTimerRef.current = null;
+    const isDefaultDate =
+      selectedDates.length === 1 && selectedDates[0] === defaultDate;
     setSelectedTarget(target);
     updateDatasetParams({
       target: target === availableTargetsToExpose[0] ? null : target,
+      resetSurveillance: true,
+      ...(hasPendingDates ? { dates: isDefaultDate ? [] : selectedDates } : {}),
     });
   };
 
-  const handleViewLocationChange = useCallback(
+  const getViewTransition = useCallback(
     (newView, explicitLocation) => {
       const oldView = viewType;
       if (!newView) {
@@ -739,6 +766,8 @@ export const ViewProvider = ({ children }) => {
       const oldDataset = urlManager.getDatasetFromView(oldView);
       const newDataset = urlManager.getDatasetFromView(newView);
       const newSearchParams = new URLSearchParams(searchParams);
+      newSearchParams.delete(SURVEILLANCE_PARAM);
+
       const effectiveDefault =
         newDataset?.defaultLocation || APP_CONFIG.defaultLocation;
       const { nextLocation, locationMessage: nextLocationMessage } =
@@ -753,18 +782,11 @@ export const ViewProvider = ({ children }) => {
               locationCatalogs,
             });
 
-      setLocationMessage(nextLocationMessage);
-      setSelectedLocation(nextLocation);
-
       const isDatasetChange = oldDataset?.shortName !== newDataset?.shortName;
       const isPeakTransition = oldView === "flu_peak" || newView === "flu_peak";
 
-      if (isDatasetChange || isPeakTransition) {
-        setSelectedDates([]);
-        setSelectedModels([]);
-        setActiveDate(null);
-        setSelectedTarget(null);
-
+      const resetSelections = isDatasetChange || isPeakTransition;
+      if (resetSelections) {
         if (oldDataset) {
           newSearchParams.delete(`${oldDataset.prefix}_models`);
           newSearchParams.delete(`${oldDataset.prefix}_colors`);
@@ -783,16 +805,14 @@ export const ViewProvider = ({ children }) => {
         if (newDataset) {
           newSearchParams.delete(`${newDataset.prefix}_target`);
         }
-        setSelectedTarget(null);
       }
 
-      setViewTypeState(newView);
       const nextUrl = buildForecastUrl({
         viewType: newView,
         location: nextLocation || effectiveDefault,
         searchParams: newSearchParams,
       });
-      navigate(nextUrl, { replace: false });
+      return { nextUrl, nextLocation, nextLocationMessage, resetSelections };
     },
     [
       viewType,
@@ -801,13 +821,40 @@ export const ViewProvider = ({ children }) => {
       selectedLocation,
       data,
       locationCatalogs,
-      navigate,
     ],
+  );
+
+  const getViewUrl = (newView, explicitLocation) => {
+    if (isForecastPage && viewType === newView && !explicitLocation) {
+      return { pathname: location.pathname, search: location.search };
+    }
+    return getViewTransition(newView, explicitLocation).nextUrl;
+  };
+
+  const handleViewLocationChange = useCallback(
+    (newView, explicitLocation) => {
+      const transition = getViewTransition(newView, explicitLocation);
+      if (!transition) return;
+
+      clearTimeout(dateUrlTimerRef.current);
+      dateUrlTimerRef.current = null;
+      setLocationMessage(transition.nextLocationMessage);
+      setSelectedLocation(transition.nextLocation);
+      if (transition.resetSelections) {
+        setSelectedDates([]);
+        setSelectedModels([]);
+        setActiveDate(null);
+      }
+      setSelectedTarget(null);
+      setViewTypeState(newView);
+      navigate(transition.nextUrl, { replace: false });
+    },
+    [getViewTransition, navigate],
   );
 
   const handleViewChange = useCallback(
     (newView) => {
-      // Off the chart pages (Forecastle, My Plots...) the remembered view is
+      // Off the chart pages (e.g. Forecastle) the remembered view is
       // not on screen, so picking it again still has to navigate there
       if (isForecastPage && viewType === newView) return;
       handleViewLocationChange(newView);
@@ -1067,6 +1114,7 @@ export const ViewProvider = ({ children }) => {
   const contextValue = {
     selectedLocation,
     locationMessage,
+    getLocationUrl,
     handleLocationSelect,
     nsspCounty,
     data,
@@ -1101,14 +1149,16 @@ export const ViewProvider = ({ children }) => {
       setSelectedDates(nextDates);
       clearTimeout(dateUrlTimerRef.current);
       dateUrlTimerRef.current = setTimeout(() => {
+        dateUrlTimerRef.current = null;
         const isDefault =
           nextDates.length === 1 && nextDates[0] === defaultDate;
-        updateDatasetParams({ dates: isDefault ? [] : nextDates });
+        currentDatasetUpdate.current({ dates: isDefault ? [] : nextDates });
       }, DATE_URL_DELAY_MS);
     },
     activeDate,
     setActiveDate,
     viewType,
+    getViewUrl,
     setViewType: handleViewChange,
     setViewAndLocation: handleViewLocationChange,
     currentDataset: urlManager.getDatasetFromView(viewType),

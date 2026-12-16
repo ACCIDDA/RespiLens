@@ -1,3 +1,4 @@
+import { DEFAULT_INTERVAL_DEFINITIONS } from "../../config/forecastIntervals";
 import {
   Fragment,
   useCallback,
@@ -282,12 +283,21 @@ const quantile = (prediction, q) => {
 };
 
 // A box for a model: next week's median against the latest observed value,
-// and its 95% interval
+// and the available prediction intervals
 const forecastTile = (label, model, forecast, latest, unit) => {
   const p = forecast?.predictions?.["1"];
   const tile = { label: `${label} forecast`, color: colorOf(model) };
   if (!p) return { ...tile, detail: "No forecast" };
   const median = quantile(p, 0.5);
+  const ranges = DEFAULT_INTERVAL_DEFINITIONS.flatMap(
+    ({ label, lowerQuantile, upperQuantile }) => {
+      const low = quantile(p, lowerQuantile);
+      const high = quantile(p, upperQuantile);
+      return Number.isFinite(low) && Number.isFinite(high)
+        ? [`${label} ${unit.format(low)}–${unit.format(high)}`]
+        : [];
+    },
+  );
   const diff = latest ? median - latest.value : null;
   return {
     ...tile,
@@ -300,7 +310,10 @@ const forecastTile = (label, model, forecast, latest, unit) => {
           ? `${Math.round(Math.abs(diff / latest.value) * 100)}%`
           : unit.format(Math.abs(diff)),
     },
-    detail: `Week ending ${formatDate(p.date)}${latest ? ` (${weeksAhead(latest.date, p.date)})` : ""}. 95% interval: ${unit.format(quantile(p, 0.025))}–${unit.format(quantile(p, 0.975))}`,
+    detail: [
+      `Week ending ${formatDate(p.date)}${latest ? ` (${weeksAhead(latest.date, p.date)})` : ""}`,
+      ...ranges,
+    ].join(" · "),
   };
 };
 
@@ -393,6 +406,7 @@ const fluSection = (data, date, stateCode, intervals) => {
     selectedDates: [date],
     showMedian: intervals?.median ?? true,
     show50: intervals?.ci50 ?? true,
+    show80: intervals?.ci80 ?? true,
     show95: intervals?.ci95 ?? true,
     nameSuffix: " peak",
   });
@@ -1396,7 +1410,12 @@ const StateSummaryPage = () => {
   const latestDate = availableDates.at(-1);
   const selectedDate = availableDates.includes(date) ? date : null;
   const index = availableDates.indexOf(selectedDate);
-  const goTo = (d) => d && navigate(`/summary/${stateCode}/${d}`);
+  const dateUrl = (date) => `/summary/${stateCode}/${date}`;
+  const goTo = (date) => date && navigate(dateUrl(date));
+  const dateLink = (offset) =>
+    index >= 0 && availableDates[index + offset]
+      ? { component: Link, to: dateUrl(availableDates[index + offset]) }
+      : { disabled: true };
 
   // No date, or one with no forecast: go to the latest one
   useEffect(() => {
@@ -1521,8 +1540,7 @@ const StateSummaryPage = () => {
                 variant="default"
                 size="lg"
                 aria-label="Previous forecast date"
-                disabled={index <= 0}
-                onClick={() => goTo(availableDates[index - 1])}
+                {...dateLink(-1)}
               >
                 <IconChevronLeft size={18} />
               </ActionIcon>
@@ -1539,8 +1557,7 @@ const StateSummaryPage = () => {
                 variant="default"
                 size="lg"
                 aria-label="Next forecast date"
-                disabled={index < 0 || index >= availableDates.length - 1}
-                onClick={() => goTo(availableDates[index + 1])}
+                {...dateLink(1)}
               >
                 <IconChevronRight size={18} />
               </ActionIcon>

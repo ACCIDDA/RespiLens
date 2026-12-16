@@ -29,6 +29,7 @@ export const CHART_CONFIG = {
    * Values are strings to match CSS/SVG opacity format
    */
   opacity: {
+    ci80: "20", // 80% prediction interval
     ci95: "10", // 95% confidence interval (lighter)
     ci50: "30", // 50% confidence interval (darker)
   },

@@ -40,6 +40,7 @@ import {
 } from "../../utils/mapUtils";
 import { fetchJson, getDataPath } from "../../utils/paths";
 import { useAsyncData } from "../../hooks/useAsyncData";
+import { useSurveillanceSeries } from "../../hooks/useSurveillanceOverlays";
 import useQuantileForecastTraces from "../../hooks/useQuantileForecastTraces";
 import useForecastDateDrag from "../../hooks/useForecastDateDrag";
 import {
@@ -58,6 +59,13 @@ import {
   mergePendingForecasts,
 } from "../../utils/pendingForecasts";
 import { buildPeakForecastTraces } from "../../utils/peakForecastTraces";
+import {
+  extendSurveillanceXRange,
+  extendSurveillanceYRange,
+} from "../../utils/surveillanceOverlays";
+
+const NO_OVERLAYS = [];
+const legendKey = (trace) => trace.legendgroup || trace.name;
 
 const METRO_STATE_MAP = {
   California: "CA",
@@ -161,6 +169,9 @@ export const MetroPlotCard = ({
   modelColorFn = null,
   // Optional: more traces drawn over the forecasts, in data units
   extraTraces = null,
+  surveillanceTraces = NO_OVERLAYS,
+  hiddenLegendGroups,
+  setHiddenLegendGroups,
   // Optional: the small chart's height in px
   tileHeight = TILE_PLOT_HEIGHT,
   // Optional: the legend name of the observed series
@@ -289,23 +300,28 @@ export const MetroPlotCard = ({
       });
       if (minY === Infinity) return null;
       const pad =
-        Math.abs(maxY) * (CHART_CONSTANTS.Y_AXIS_PADDING_PERCENT / 100);
+        Math.max(Math.abs(minY), Math.abs(maxY)) *
+        (CHART_CONSTANTS.Y_AXIS_PADDING_PERCENT / 100);
       const lower = minY - pad;
-      return [
-        normalizedChartScale === "log2" ? lower : Math.max(0, lower),
-        maxY + pad,
-      ];
+      return lower === maxY + pad
+        ? null
+        : [minY < 0 ? lower : Math.max(0, lower), maxY + pad];
     },
-    [selectedTarget, normalizedChartScale],
+    [selectedTarget],
   );
 
   const showMedian = intervalVisibility?.median ?? true;
   const show50 = intervalVisibility?.ci50 ?? true;
+  const show80 = intervalVisibility?.ci80 ?? true;
   const show95 = intervalVisibility?.ci95 ?? true;
   // ED visit targets are percentages; hospital admissions are counts
   const isPercentTarget = selectedTarget?.endsWith("pct") ?? true;
   const valueSuffix = isPercentTarget ? "%" : "";
   const valueDecimals = isPercentTarget ? 2 : 0;
+  const formatValue = useCallback(
+    (value) => Number(value).toFixed(valueDecimals),
+    [valueDecimals],
+  );
 
   const manualScaleTransform = useMemo(() => {
     if (normalizedChartScale !== "sqrt" && normalizedChartScale !== "log2") {
@@ -330,7 +346,7 @@ export const MetroPlotCard = ({
     groundTruthLabel,
     groundTruthValueFormat: `%{y:.${valueDecimals}f}`,
     valueSuffix,
-    formatValue: (value) => value.toFixed(valueDecimals),
+    formatValue,
     modelLineWidth: isSmall ? 1.5 : 2,
     modelMarkerSize: isSmall ? 3 : 6,
     groundTruthLineWidth: isSmall
@@ -343,13 +359,12 @@ export const MetroPlotCard = ({
     showNowcasts,
     showMedian,
     show50,
+    show80,
     show95,
     showOtherGroundTruthSeasons,
     viewType: "metrocast_forecasts",
     transformY: manualScaleTransform,
-    groundTruthHoverFormatter: manualScaleTransform
-      ? (value) => Number(value).toFixed(valueDecimals)
-      : null,
+    groundTruthHoverFormatter: manualScaleTransform ? formatValue : null,
   });
 
   const showSampleModelLegend = includeLegendEntries && !hasForecastTraces;
@@ -393,7 +408,7 @@ export const MetroPlotCard = ({
             marker: { color, size: 4 },
             opacity: 0.2,
             name: "Sample trajectories",
-            legendgroup: showSampleModelLegend ? model : "sample-trajectories",
+            legendgroup: hasForecastTraces ? "sample-trajectories" : model,
             showlegend: false,
             hovertemplate: `${model} (${date})<br>%{x|%b %d}: %{customdata:.${valueDecimals}f}${valueSuffix}<extra></extra>`,
           };
@@ -418,6 +433,7 @@ export const MetroPlotCard = ({
   }, [
     showSampleTrajectories,
     showSampleModelLegend,
+    hasForecastTraces,
     sampleTrajectories,
     colorSeed,
     modelColorFn,
@@ -444,7 +460,7 @@ export const MetroPlotCard = ({
   });
 
   // The peak forecast of each long-term model: a marker at the median peak
-  // size in the median peak week, whiskers for their 50% and 95% intervals.
+  // size in the median peak week, whiskers for their 50%, 80%, and 95% intervals.
   // Taken over whole sample seasons, so it sits above the median line's high
   // point (the median of each week is not the median of the peaks).
   const peakTraces = useMemo(() => {
@@ -457,6 +473,7 @@ export const MetroPlotCard = ({
       modelColorFn,
       showMedian,
       show50,
+      show80,
       show95,
       sizeTarget: `peak ${selectedTarget}`,
       weekTarget: `peak week ${selectedTarget}`,
@@ -475,6 +492,7 @@ export const MetroPlotCard = ({
     modelColorFn,
     showMedian,
     show50,
+    show80,
     show95,
     selectedTarget,
     valueDecimals,
@@ -486,7 +504,11 @@ export const MetroPlotCard = ({
   // Overlays use the same y-scale as the forecasts: samples below them,
   // peak markers and extra traces on top
   const plotData = useMemo(() => {
-    const above = [...peakTraces, ...(extraTraces ?? [])];
+    const above = [
+      ...peakTraces,
+      ...(extraTraces ?? []),
+      ...surveillanceTraces,
+    ];
     if (!sampleTraces.length && !above.length) return projectionsData;
     const scaleTraces = (traces) =>
       manualScaleTransform
@@ -507,6 +529,7 @@ export const MetroPlotCard = ({
     sampleLegendTraces,
     peakTraces,
     extraTraces,
+    surveillanceTraces,
     manualScaleTransform,
   ]);
 
@@ -521,13 +544,17 @@ export const MetroPlotCard = ({
       ),
     [sampleTraces, peakTraces],
   );
-  const rawRange =
+  const forecastRawRange =
     rawYRange && overlayYRange
       ? [
           Math.min(rawYRange[0], overlayYRange[0]),
           Math.max(rawYRange[1], overlayYRange[1]),
         ]
       : (rawYRange ?? overlayYRange);
+  const rawRange = extendSurveillanceYRange(
+    forecastRawRange,
+    surveillanceTraces,
+  );
 
   const yAxisRange = useMemo(() => {
     const range = xAxisRange || defRange;
@@ -540,12 +567,43 @@ export const MetroPlotCard = ({
     !hasForecasts &&
     !showMedian &&
     !show50 &&
+    !show80 &&
     !show95 &&
     !showSampleTrajectories;
   const base = getBaseChartLayout(colorScheme, { compact: isSmall });
   const isTransformedScale =
     normalizedChartScale === "sqrt" || normalizedChartScale === "log2";
   const longName = targetDisplayNameMap[selectedTarget];
+
+  const displayedTraces = useMemo(
+    () =>
+      hiddenLegendGroups
+        ? plotData.map((trace) => ({
+            ...trace,
+            visible: hiddenLegendGroups.has(legendKey(trace))
+              ? "legendonly"
+              : true,
+          }))
+        : plotData,
+    [plotData, hiddenLegendGroups],
+  );
+
+  const syncLegend = useCallback(
+    ([{ visible }, indices]) => {
+      if (visible === undefined) return;
+      setHiddenLegendGroups((previous) => {
+        const next = new Set(previous);
+        indices.forEach((index, i) => {
+          const key = legendKey(plotData[index]);
+          const visibility = Array.isArray(visible) ? visible[i] : visible;
+          if (visibility === "legendonly") next.add(key);
+          else if (visibility === true) next.delete(key);
+        });
+        return next;
+      });
+    },
+    [plotData, setHiddenLegendGroups],
+  );
 
   const PlotContent = (
     <>
@@ -585,9 +643,10 @@ export const MetroPlotCard = ({
           width: "100%",
           height: isSmall ? tileHeight : MAIN_PLOT_HEIGHT,
           minHeight: isSmall ? undefined : 340,
-          opacity: hasForecasts ? 1 : 0.6,
+          opacity: hasForecasts || surveillanceTraces.length ? 1 : 0.6,
         }}
-        data={plotData}
+        data={displayedTraces}
+        onRestyle={setHiddenLegendGroups ? syncLegend : undefined}
         layout={{
           ...base,
           // Full size: same frame as the other forecast charts
@@ -606,9 +665,12 @@ export const MetroPlotCard = ({
               visible: !isSmall,
               range: isSmall
                 ? undefined
-                : extendSliderRangeForHistoricalSeasons(
-                    getRange(true),
-                    projectionsData,
+                : extendSurveillanceXRange(
+                    extendSliderRangeForHistoricalSeasons(
+                      getRange(true),
+                      projectionsData,
+                    ),
+                    surveillanceTraces,
                   ),
             },
           },
@@ -667,6 +729,16 @@ export const MetroPlotCard = ({
   );
 };
 
+function MetroSubstatePlot({ nsspIds, ...cardProps }) {
+  const { traces } = useSurveillanceSeries(
+    "metrocast_forecasts",
+    cardProps.selectedTarget,
+    cardProps.locationData.metadata,
+    nsspIds,
+  );
+  return <MetroPlotCard {...cardProps} surveillanceTraces={traces} />;
+}
+
 const MetroCastView = ({
   data,
   metadata,
@@ -677,8 +749,18 @@ const MetroCastView = ({
   windowSize,
   getDefaultRange,
   selectedTarget,
+  surveillancePicker,
+  surveillanceTraces,
+  selectedSurveillance = NO_OVERLAYS,
 }) => {
   const { colorScheme } = useMantineColorScheme();
+  const nsspIds = useMemo(
+    () =>
+      selectedSurveillance
+        .filter(({ source, local }) => source === "NSSP" && local)
+        .map(({ seriesId }) => seriesId),
+    [selectedSurveillance],
+  );
   const {
     handleLocationSelect,
     chartScale,
@@ -707,6 +789,7 @@ const MetroCastView = ({
 
   const stateName = data?.metadata?.location_name;
   const stateCode = METRO_STATE_MAP[stateName];
+  const [hiddenLegendGroups, setHiddenLegendGroups] = useState(() => new Set());
   const forecasts = data?.forecasts;
 
   const activeModels = useMemo(() => {
@@ -804,6 +887,8 @@ const MetroCastView = ({
     <Stack gap="xl">
       <MetroPlotCard
         locationData={data}
+        hiddenLegendGroups={hiddenLegendGroups}
+        setHiddenLegendGroups={setHiddenLegendGroups}
         title={null}
         colorScheme={colorScheme}
         windowSize={windowSize}
@@ -823,9 +908,11 @@ const MetroCastView = ({
         span={metrocastSpan}
         showLongTermQuantiles={showLongTermQuantiles}
         colorSeed={colorSeed}
+        surveillanceTraces={surveillanceTraces}
       />
       <Stack gap={2}>
         <ChartCaption forecastNote />
+        {surveillancePicker}
         <ModelSelector
           models={models}
           selectedModels={selectedModels}
@@ -853,8 +940,10 @@ const MetroCastView = ({
           onClick={() => handleLocationSelect(abbr)}
           style={{ width: "100%", display: "block", minWidth: 0 }}
         >
-          <MetroPlotCard
+          <MetroSubstatePlot
+            nsspIds={nsspIds}
             locationData={cityData}
+            hiddenLegendGroups={hiddenLegendGroups}
             title={cityData.metadata?.location_name}
             isSmall={true}
             colorScheme={colorScheme}

@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { onPlainClick } from "../utils/linkClick";
 import { Anchor, Group, Stack, Text } from "@mantine/core";
 import { IconArrowRight } from "@tabler/icons-react";
 
@@ -5,13 +7,14 @@ import { IconArrowRight } from "@tabler/icons-react";
 // laptop screen, growing on taller ones
 export const OVERVIEW_CHART_HEIGHT = "clamp(180px, calc(50vh - 205px), 280px)";
 
-// A front-page overview tile, laid out like a My Plots tile: title with a
+// A front-page overview tile has a title with a
 // "View" button beside it, the location and a grey subtitle under it, then
 // the chart or map. No card; a hairline along the top sets tiles apart.
 const OverviewTile = ({
   title,
   subtitle = null,
   actionActive = false,
+  actionUrl,
   onAction,
   locationLabel,
   children,
@@ -40,11 +43,12 @@ const OverviewTile = ({
         </Text>
       ) : (
         <Anchor
-          component="button"
+          component={Link}
+          to={actionUrl}
           size="sm"
           fw={500}
           underline="always"
-          onClick={onAction}
+          onClick={onPlainClick(onAction)}
           className="respilens-tile-action"
         >
           View

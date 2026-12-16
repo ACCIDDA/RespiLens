@@ -64,6 +64,16 @@ export const NSSP_STATE_ABBREVIATION_TO_INFO = Object.fromEntries(
   NSSP_STATE_INFO.map((entry) => [entry.abbreviation, entry]),
 );
 
+// MetroCast uses numeric Health Service Area IDs for its HSA forecasts.
+// Its custom state-defined regions have separate, non-HSA location keys.
+export function getMetrocastHsaLocation(metadata) {
+  const state = metadata?.location_name?.match(/, ([A-Z]{2})$/)?.[1];
+  return NSSP_STATE_ABBREVIATION_TO_INFO[state] &&
+    /^\d+$/.test(metadata.location)
+    ? `${state}_${metadata.location}`
+    : null;
+}
+
 const NSSP_STATE_FIPS_TO_ABBREVIATION = Object.fromEntries(
   NSSP_STATE_INFO.filter((entry) => entry.fips !== "US").map((entry) => [
     entry.fips,
@@ -114,7 +124,6 @@ let statesTopoPromise;
 let countiesTopoPromise;
 let countyMetadataPromise;
 const stateCountyAssignmentPromises = new Map();
-const nsspLocationLabelPromises = new Map();
 
 const getNsspMetadata = () => {
   if (!nsspMetadataPromise) {
@@ -128,49 +137,6 @@ const getNsspLocationInfo = () => {
     nsspLocationInfoPromise = fetchJson(getDataPath("nssp/location_info.json"));
   }
   return nsspLocationInfoPromise;
-};
-
-export const fetchNsspLocationLabel = async (locationId) => {
-  if (!locationId) {
-    return "";
-  }
-
-  if (!nsspLocationLabelPromises.has(locationId)) {
-    nsspLocationLabelPromises.set(
-      locationId,
-      (async () => {
-        if (isNsspUnitedStatesLocation(locationId)) {
-          return "United States";
-        }
-
-        if (isNsspStatewideLocation(locationId)) {
-          const stateAbbreviation =
-            getNsspStateAbbreviationFromLocation(locationId);
-          return (
-            NSSP_STATE_ABBREVIATION_TO_INFO[stateAbbreviation]?.name ||
-            locationId
-          );
-        }
-
-        const stateAbbreviation =
-          getNsspStateAbbreviationFromLocation(locationId);
-        const stateName =
-          NSSP_STATE_ABBREVIATION_TO_INFO[stateAbbreviation]?.name || "";
-        const data = await fetchJson(
-          getDataPath(`nssp/${locationId}_nssp.json`),
-        );
-        const countyLabel = data?.metadata?.location_name || locationId;
-
-        if (!stateName) {
-          return countyLabel;
-        }
-
-        return `${stateName} - ${countyLabel}`;
-      })(),
-    );
-  }
-
-  return nsspLocationLabelPromises.get(locationId);
 };
 
 const getStatesTopology = () => {

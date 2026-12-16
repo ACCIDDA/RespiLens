@@ -1,5 +1,6 @@
 import { APP_CONFIG, DATASETS } from "../config";
 import { NSSP_STATE_INFO } from "./nsspGeo";
+import { parseOverlayId, SURVEILLANCE_PARAM } from "./surveillanceOverlays";
 
 const FORECAST_ROOT = "/forecasts";
 const SURVEILLANCE_ROOT = "/surveillance";
@@ -352,8 +353,29 @@ export const parseForecastUrlState = (pathname) => {
   };
 };
 
-export const buildForecastUrl = ({ viewType, location, searchParams }) => {
-  const search = new URLSearchParams(searchParams).toString();
+export const buildForecastUrl = ({
+  viewType,
+  location,
+  searchParams,
+  hasNsspHsa,
+}) => {
+  const params = new URLSearchParams(searchParams);
+  if (
+    viewType === "metrocast_forecasts" &&
+    location &&
+    !NSSP_STATE_INFO.some(
+      ({ name }) => name.toLowerCase().replaceAll(" ", "-") === location,
+    )
+  ) {
+    const retainedSelections = params
+      .getAll(SURVEILLANCE_PARAM)
+      .filter(
+        (id) => parseOverlayId(id) || (hasNsspHsa && id.startsWith("NSSP:")),
+      );
+    params.delete(SURVEILLANCE_PARAM);
+    for (const id of retainedSelections) params.append(SURVEILLANCE_PARAM, id);
+  }
+  const search = params.toString();
   const pathname =
     viewType === "frontpage"
       ? location && location !== APP_CONFIG.defaultLocation

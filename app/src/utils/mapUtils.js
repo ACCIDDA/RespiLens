@@ -27,7 +27,7 @@ export const targetYAxisLabelMap = {
   "Weekly Flu Hospital Admissions": "Flu Hospital Admissions",
 };
 
-export const nhsnTargetsToColumnsMap = {
+const clinicalNhsnTargetsToColumnsMap = {
   "Hospital Admissions (count)": [
     "Total Adult COVID-19 Admissions",
     "Total Adult Influenza Admissions",
@@ -510,60 +510,6 @@ export const nhsnNameToSlugMap = {
     "pctconfrsvhosppatsicuadult",
   "Percent Hospitalized Pediatric Patients with RSV in the ICU":
     "pctconfrsvhosppatsicuped",
-  "Percent Change in the Number of Pediatric COVID-19 Admissions, 0-4 years from Prior Week":
-    "numconfc19newadmped0to4pctchg",
-  "Percent Change in the Number of Pediatric COVID-19 Admissions, 5-17 years from Prior Week":
-    "numconfc19newadmped5to17pctchg",
-  "Percent Change in the Total Pediatric COVID-19 Admissions from Prior Week":
-    "totalconfc19newadmpedpctchg",
-  "Percent Change in the Number of Adult COVID-19 Admissions, 18-49 years from Prior Week":
-    "numconfc19newadmadult18to49pctchg",
-  "Percent Change in the Number of Adult COVID-19 Admissions, 50-64 years from Prior Week":
-    "numconfc19newadmadult50to64pctchg",
-  "Percent Change in the Number of Adult COVID-19 Admissions, 65-74 years from Prior Week":
-    "numconfc19newadmadult65to74pctchg",
-  "Percent Change in the Number of Adult COVID-19 Admissions, 75+ years from Prior Week":
-    "numconfc19newadmadult75pluspctchg",
-  "Percent Change in the Total Adult COVID-19 Admissions from Prior Week":
-    "totalconfc19newadmadultpctchg",
-  "Percent Change in the Total COVID-19 Admissions from Prior Week":
-    "totalconfc19newadmpctchg",
-  "Percent Change in the Number of Pediatric Influenza Admissions, 0-4 years from Prior Week":
-    "numconfflunewadmped0to4pctchg",
-  "Percent Change in the Number of Pediatric Influenza Admissions, 5-17 years from Prior Week":
-    "numconfflunewadmped5to17pctchg",
-  "Percent Change in the Total Pediatric Influenza Admissions from Prior Week":
-    "totalconfflunewadmpedpctchg",
-  "Percent Change in the Number of Adult Influenza Admissions, 18-49 years from Prior Week":
-    "numconfflunewadmadult18to49pctchg",
-  "Percent Change in the Number of Adult Influenza Admissions, 50-64 years from Prior Week":
-    "numconfflunewadmadult50to64pctchg",
-  "Percent Change in the Number of Adult Influenza Admissions, 65-74 years from Prior Week":
-    "numconfflunewadmadult65to74pctchg",
-  "Percent Change in the Number of Adult Influenza Admissions, 75+ years from Prior Week":
-    "numconfflunewadmadult75pluspctchg",
-  "Percent Change in the Total Adult Influenza Admissions from Prior Week":
-    "totalconfflunewadmadultpctchg",
-  "Percent Change in the Total Influenza Admissions from Prior Week":
-    "totalconfflunewadmpctchg",
-  "Percent Change in the Number of Pediatric RSV Admissions, 0-4 years from Prior Week":
-    "numconfrsvnewadmped0to4pctchg",
-  "Percent Change in the Number of Pediatric RSV Admissions, 5-17 years from Prior Week":
-    "numconfrsvnewadmped5to17pctchg",
-  "Percent Change in the Total Pediatric RSV Admissions from Prior Week":
-    "totalconfrsvnewadmpedpctchg",
-  "Percent Change in the Number of Adult RSV Admissions, 18-49 years from Prior Week":
-    "numconfrsvnewadmadult18to49pctchg",
-  "Percent Change in the Number of Adult RSV Admissions, 50-64 years from Prior Week":
-    "numconfrsvnewadmadult50to64pctchg",
-  "Percent Change in the Number of Adult RSV Admissions, 65-74 years from Prior Week":
-    "numconfrsvnewadmadult65to74pctchg",
-  "Percent Change in the Number of Adult RSV Admissions, 75+ years from Prior Week":
-    "numconfrsvnewadmadult75pluspctchg",
-  "Percent Change in the Total Adult RSV Admissions from Prior Week":
-    "totalconfrsvnewadmadultpctchg",
-  "Percent Change in the Total RSV Admissions from Prior Week":
-    "totalconfrsvnewadmpctchg",
   "Number Hospitals Reporting Percent Adult Inpatient Beds Occupied":
     "pctinptbedsoccadulthosprep",
   "Number Hospitals Reporting Percent Pediatric Inpatient Beds Occupied":
@@ -714,6 +660,51 @@ export const nhsnNameToSlugMap = {
     "pctconfrsvhosppatsicuadultperchosprepabschg",
   "Absolute Change in the Percent Hospitals Reporting Percent Hospitalized Pediatric Patients with RSV in the ICU from Prior Week":
     "pctconfrsvhosppatsicupedperchosprepabschg",
+};
+
+export const nhsnTargetsToColumnsMap = {
+  ...clinicalNhsnTargetsToColumnsMap,
+  "Hospitals Reporting (count)": Object.keys(nhsnNameToSlugMap).filter((name) =>
+    name.startsWith("Number Hospitals Reporting "),
+  ),
+  "Hospitals Reporting (%)": Object.keys(nhsnNameToSlugMap).filter(
+    (name) =>
+      name.startsWith("Percent Hospitals Reporting ") &&
+      !name.includes(" Above "),
+  ),
+};
+
+export const nhsnDefaultColumnsByTarget = {
+  "Hospital Admissions (count)": [
+    "Total COVID-19 Admissions",
+    "Total Influenza Admissions",
+    "Total RSV Admissions",
+  ],
+  "Hospital Admissions (rate)": [
+    "Total number of COVID-19 Admissions per 100,000 population",
+    "Total number of Influenza Admissions per 100,000 population",
+    "Total number of RSV Admissions per 100,000 population",
+  ],
+  "Hospital Admissions (%)": [
+    "Percent Adult COVID-19 Admissions",
+    "Percent Adult Influenza Admissions",
+    "Percent Adult RSV Admissions",
+  ],
+  "Bed Capacity (count)": [
+    "Number of Inpatient Beds",
+    "Number of Inpatient Beds Occupied",
+  ],
+  "Bed Capacity (%)": ["Percent Inpatient Beds Occupied"],
+  "Hospitals Reporting (count)": [
+    "Number Hospitals Reporting COVID-19 Admissions",
+    "Number Hospitals Reporting Influenza Admissions",
+    "Number Hospitals Reporting RSV Admissions",
+  ],
+  "Hospitals Reporting (%)": [
+    "Percent Hospitals Reporting COVID-19 Admissions",
+    "Percent Hospitals Reporting Influenza Admissions",
+    "Percent Hospitals Reporting RSV Admissions",
+  ],
 };
 
 // shortform:longform

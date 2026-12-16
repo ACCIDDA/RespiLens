@@ -1,3 +1,4 @@
+import { onPlainClick } from "../../utils/linkClick";
 import { useLocation, Link } from "react-router-dom";
 import {
   Anchor,
@@ -13,7 +14,6 @@ import {
   IconLayoutDashboard,
   IconTarget,
   IconTool,
-  IconChartScatter,
   IconInfoCircle,
   IconMap2,
 } from "@tabler/icons-react";
@@ -32,10 +32,10 @@ export const BrandLink = ({ onNavigate, large = false }) => {
       to="/"
       underline="never"
       c="inherit"
-      onClick={() => {
+      onClick={onPlainClick(() => {
         setViewAndLocation("frontpage", APP_CONFIG.defaultLocation);
         onNavigate?.();
-      }}
+      })}
     >
       <Group gap={8} align="center" wrap="nowrap">
         <Image
@@ -94,12 +94,6 @@ const SidebarNav = ({ onNavigate }) => {
       icon: IconTool,
       active: path.startsWith("/toolbox"),
     },
-    {
-      href: "/myplots",
-      label: "My Plots",
-      icon: IconChartScatter,
-      active: path.startsWith("/myplots"),
-    },
   ];
 
   return (
@@ -114,10 +108,10 @@ const SidebarNav = ({ onNavigate }) => {
         icon={IconLayoutDashboard}
         label="Overview"
         active={onOverview}
-        onClick={() => {
+        onClick={onPlainClick(() => {
           setViewAndLocation("frontpage", APP_CONFIG.defaultLocation);
           onNavigate?.();
-        }}
+        })}
       />
 
       <NavRow

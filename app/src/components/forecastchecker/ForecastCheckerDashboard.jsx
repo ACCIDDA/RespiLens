@@ -1,3 +1,4 @@
+import { INTERVAL_OPTIONS } from "../../config/forecastIntervals";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActionIcon,
@@ -23,7 +24,7 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import {
   IconAdjustmentsHorizontal,
   IconAlertCircle,
@@ -1479,12 +1480,6 @@ const getDefaultViewerRange = (
   ];
 };
 
-const SUBMITTED_INTERVAL_OPTIONS = [
-  { value: "median", label: "Median" },
-  { value: "ci50", label: "50% interval" },
-  { value: "ci95", label: "95% interval" },
-];
-
 const MyRespiVisualizationPanel = ({
   projectionOutputs,
   hubConfig,
@@ -1506,6 +1501,7 @@ const MyRespiVisualizationPanel = ({
     useState({
       median: true,
       ci50: true,
+      ci80: true,
       ci95: true,
     });
   const [showLegend, setShowLegend] = useState(true);
@@ -1730,7 +1726,7 @@ const MyRespiVisualizationPanel = ({
   );
   const selectedSubmittedIntervals = useMemo(
     () =>
-      SUBMITTED_INTERVAL_OPTIONS.filter(
+      INTERVAL_OPTIONS.filter(
         (option) => submittedIntervalVisibility?.[option.value],
       ).map((option) => option.value),
     [submittedIntervalVisibility],
@@ -1886,6 +1882,7 @@ const MyRespiVisualizationPanel = ({
     showNowcasts,
     showMedian: submittedIntervalVisibility.median,
     show50: submittedIntervalVisibility.ci50,
+    show80: submittedIntervalVisibility.ci80,
     show95: submittedIntervalVisibility.ci95,
     intervalVisibility: submittedIntervalVisibility,
     modelColorFn: submittedModelColorFn,
@@ -2077,7 +2074,7 @@ const MyRespiVisualizationPanel = ({
 
   useKeyboardShortcut("r", handleResetView);
   useKeyboardShortcut("d", handleDownload);
-  // I: every interval, then 95% + 50% + median, 50% + median, median alone
+  // I: every interval, then remove the widest standard band at each step
   useKeyboardShortcut("i", () =>
     setIntervalVisibility((current) => {
       const keys = intervalOptions.map((option) => option.value);
@@ -2085,11 +2082,13 @@ const MyRespiVisualizationPanel = ({
         intervalDefinitions.find(
           (definition) => Math.abs(definition.lowerQuantile - lower) < 1e-9,
         )?.key;
+      const ci80 = keyForWidth(0.1);
       const ci95 = keyForWidth(0.025);
       const ci50 = keyForWidth(0.25);
       return nextIntervalVisibility(current, keys, [
         keys,
-        ["median", ci50, ci95],
+        ["median", ci50, ci80, ci95],
+        ["median", ci50, ci80],
         ["median", ci50],
         ["median"],
       ]);
@@ -2229,7 +2228,7 @@ const MyRespiVisualizationPanel = ({
                       value={selectedSubmittedIntervals}
                       onChange={(values) => {
                         const nextVisibility = {};
-                        SUBMITTED_INTERVAL_OPTIONS.forEach((option) => {
+                        INTERVAL_OPTIONS.forEach((option) => {
                           nextVisibility[option.value] = values.includes(
                             option.value,
                           );
@@ -2238,7 +2237,7 @@ const MyRespiVisualizationPanel = ({
                       }}
                     >
                       <Group gap="sm" wrap="wrap">
-                        {SUBMITTED_INTERVAL_OPTIONS.map((option) => (
+                        {INTERVAL_OPTIONS.map((option) => (
                           <Checkbox
                             key={option.value}
                             value={option.value}
@@ -2325,7 +2324,7 @@ const MyRespiVisualizationPanel = ({
       </div>
 
       <ModelSelector
-        title={comparisonEnabled ? "User submitted models" : "Models"}
+        title={comparisonEnabled ? "Add user-submitted models" : undefined}
         models={models}
         selectedModels={selectedModels}
         setSelectedModels={setSelectedModels}
@@ -2335,7 +2334,7 @@ const MyRespiVisualizationPanel = ({
 
       {compareWithSubmittingModels && (
         <ModelSelector
-          title="Hub models"
+          title="Add hub models"
           keyboardShortcut="M"
           models={submittedModels}
           selectedModels={selectedSubmittedModels}
@@ -2349,7 +2348,6 @@ const MyRespiVisualizationPanel = ({
 };
 
 const HubSelectionScreen = () => {
-  const navigate = useNavigate();
   const [opened, { toggle }] = useDisclosure(false);
   const [hoveredHub, setHoveredHub] = useState(null);
 
@@ -2368,7 +2366,8 @@ const HubSelectionScreen = () => {
                 <ActionIcon
                   variant="subtle"
                   color="gray"
-                  onClick={() => navigate("/toolbox")}
+                  component={Link}
+                  to="/toolbox"
                   aria-label="Back to toolbox"
                 >
                   <IconArrowLeft size={18} />
@@ -2393,9 +2392,10 @@ const HubSelectionScreen = () => {
                   p="xl"
                   onMouseEnter={() => setHoveredHub(hub.slug)}
                   onMouseLeave={() => setHoveredHub(null)}
-                  onClick={() =>
-                    navigate(`/toolbox/forecast-checker/${hub.slug}`)
-                  }
+                  component={Link}
+                  to={`/toolbox/forecast-checker/${hub.slug}`}
+                  c="inherit"
+                  td="none"
                   style={{
                     aspectRatio: "1 / 1",
                     cursor: "pointer",
@@ -2482,7 +2482,6 @@ const HubSelectionScreen = () => {
 };
 
 const OtherHubScreen = () => {
-  const navigate = useNavigate();
   const [
     groundTruthRequirementsOpened,
     { toggle: toggleGroundTruthRequirements },
@@ -2542,26 +2541,6 @@ const OtherHubScreen = () => {
     setGroundTruthTargetWarning(null);
     handleResetForecastStep();
   }, [handleResetForecastStep]);
-
-  const handleBackArrowClick = useCallback(() => {
-    if (isShowingVisualization) {
-      handleResetForecastStep();
-      return;
-    }
-
-    if (isOnForecastStep) {
-      handleResetGroundTruthStep();
-      return;
-    }
-
-    navigate("/toolbox/forecast-checker");
-  }, [
-    handleResetForecastStep,
-    handleResetGroundTruthStep,
-    isOnForecastStep,
-    isShowingVisualization,
-    navigate,
-  ]);
 
   const processGroundTruthFiles = useCallback(async (incomingFiles) => {
     setIsGroundTruthProcessing(true);
@@ -2866,7 +2845,7 @@ const OtherHubScreen = () => {
                     color="blue"
                     size="xl"
                     radius="xl"
-                    onClick={handleBackArrowClick}
+                    onClick={handleResetForecastStep}
                     aria-label={backArrowLabel}
                   >
                     <IconArrowLeft size={24} stroke={2.25} />
@@ -2886,7 +2865,12 @@ const OtherHubScreen = () => {
                         color="blue"
                         size="xl"
                         radius="xl"
-                        onClick={handleBackArrowClick}
+                        {...(isOnForecastStep
+                          ? { onClick: handleResetGroundTruthStep }
+                          : {
+                              component: Link,
+                              to: "/toolbox/forecast-checker",
+                            })}
                         aria-label={backArrowLabel}
                       >
                         <IconArrowLeft size={24} stroke={2.25} />
@@ -3254,7 +3238,6 @@ const OtherHubScreen = () => {
 };
 
 const HubUploadScreen = () => {
-  const navigate = useNavigate();
   const { hub } = useParams();
   const hubConfig = useMemo(() => getHubConfig(hub), [hub]);
   const referenceDataPromiseRef = useRef(null);
@@ -3553,10 +3536,6 @@ const HubUploadScreen = () => {
   const backArrowLabel = isShowingVisualization
     ? "Back to hub upload"
     : "Back to hub selection";
-  const handleBackArrowClick = isShowingVisualization
-    ? handleResetUpload
-    : () => navigate("/toolbox/forecast-checker");
-
   if (!hubConfig) {
     return (
       <Container size="md" py="xl">
@@ -3591,7 +3570,7 @@ const HubUploadScreen = () => {
                       color="blue"
                       size="xl"
                       radius="xl"
-                      onClick={handleBackArrowClick}
+                      onClick={handleResetUpload}
                       aria-label={backArrowLabel}
                     >
                       <IconArrowLeft size={24} stroke={2.25} />
@@ -3627,7 +3606,8 @@ const HubUploadScreen = () => {
                           color="blue"
                           size="xl"
                           radius="xl"
-                          onClick={handleBackArrowClick}
+                          component={Link}
+                          to="/toolbox/forecast-checker"
                           aria-label={backArrowLabel}
                         >
                           <IconArrowLeft size={24} stroke={2.25} />

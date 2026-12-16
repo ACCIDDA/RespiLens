@@ -13,6 +13,7 @@ const OverviewGraphCard = ({
   layout,
   emptyLabel = "No data available.",
   actionActive = false,
+  actionUrl,
   onAction,
   locationLabel,
 }) => {
@@ -27,6 +28,7 @@ const OverviewGraphCard = ({
       title={title}
       subtitle={subtitle}
       actionActive={actionActive}
+      actionUrl={actionUrl}
       onAction={onAction}
       locationLabel={locationLabel}
     >

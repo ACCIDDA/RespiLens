@@ -1,27 +1,13 @@
+import { DEFAULT_INTERVAL_DEFINITIONS } from "../config/forecastIntervals";
 import { useMemo } from "react";
 import { getVisiblePredictions } from "../utils/forecastPredictions";
 import { getModelStyle } from "../config/datasets";
 import { describePending } from "../utils/pendingForecasts";
-import { calculateRelativeWIS, calculateWIS } from "../utils/forecastleScoring";
+import { calculateRelativeWIS } from "../utils/forecastleScoring";
 import { buildHistoricalGroundTruthTraces } from "../utils/forecastSeasons";
 
 const defaultFormatValue = (value) =>
   value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-
-const DEFAULT_INTERVAL_DEFINITIONS = [
-  {
-    key: "ci50",
-    label: "50% interval",
-    lowerQuantile: 0.25,
-    upperQuantile: 0.75,
-  },
-  {
-    key: "ci95",
-    label: "95% interval",
-    lowerQuantile: 0.025,
-    upperQuantile: 0.975,
-  },
-];
 
 const buildDefaultModelHoverText = ({
   model,
@@ -68,7 +54,7 @@ const findQuantileValue = (quantiles, values, requestedQuantile) => {
   return index !== -1 ? values[index] : null;
 };
 
-const extractPredictionSummary = (prediction, fillMissingQuantiles = false) => {
+const extractPredictionSummary = (prediction) => {
   if (!prediction) return null;
 
   const { quantiles = [], values = [] } = prediction;
@@ -79,37 +65,30 @@ const extractPredictionSummary = (prediction, fillMissingQuantiles = false) => {
     return null;
   }
 
-  const lower50 =
-    findQuantileValue(normalizedQuantiles, values, 0.25) ??
-    (fillMissingQuantiles ? median : null);
-  const upper50 =
-    findQuantileValue(normalizedQuantiles, values, 0.75) ??
-    (fillMissingQuantiles ? median : null);
-  const lower95 =
-    findQuantileValue(normalizedQuantiles, values, 0.025) ??
-    (fillMissingQuantiles ? median : null);
-  const upper95 =
-    findQuantileValue(normalizedQuantiles, values, 0.975) ??
-    (fillMissingQuantiles ? median : null);
-
-  // The 50% / 95% bounds are only needed for scoring (hasScoringBounds); a
-  // prediction with a median and other quantiles still plots without them.
-  return {
-    quantiles: normalizedQuantiles,
-    values,
-    median,
-    lower50,
-    upper50,
-    lower95,
-    upper95,
-  };
+  return { quantiles: normalizedQuantiles, values, median };
 };
 
-const hasScoringBounds = (summary) =>
-  Number.isFinite(summary?.lower50) &&
-  Number.isFinite(summary?.upper50) &&
-  Number.isFinite(summary?.lower95) &&
-  Number.isFinite(summary?.upper95);
+// Forecast hovers use the full set, independent of the visible bands.
+// Forecastle and tournaments keep their separate five-quantile score.
+const scoringQuantiles = [
+  0.5,
+  ...DEFAULT_INTERVAL_DEFINITIONS.flatMap(
+    ({ lowerQuantile, upperQuantile }) => [lowerQuantile, upperQuantile],
+  ),
+];
+
+// For symmetric quantiles, WIS is twice the mean quantile loss.
+const forecastWIS = (observed, prediction) => {
+  if (!prediction) return null;
+  let loss = 0;
+  for (const q of scoringQuantiles) {
+    const value = findQuantileValue(prediction.quantiles, prediction.values, q);
+    if (!Number.isFinite(value)) return null;
+    const error = observed - value;
+    loss += error >= 0 ? q * error : (1 - q) * -error;
+  }
+  return (2 * loss) / scoringQuantiles.length;
+};
 
 const buildIntervalFillColor = (modelColor, intervalIndex, intervalCount) => {
   const alphaStart = 0.1;
@@ -148,6 +127,7 @@ const useQuantileForecastTraces = ({
   showNowcasts = false,
   showMedian = true,
   show50 = true,
+  show80 = true,
   show95 = true,
   intervalDefinitions = null,
   intervalVisibility = null,
@@ -230,22 +210,15 @@ const useQuantileForecastTraces = ({
         const forecastDates = [];
         const medianValues = [];
         const hoverTexts = [];
-        const resolvedIntervalDefinitions =
-          intervalDefinitions ??
-          DEFAULT_INTERVAL_DEFINITIONS.filter((definition) => {
-            if (definition.key === "ci50") return show50;
-            if (definition.key === "ci95") return show95;
-            return true;
-          });
-        const activeIntervalDefinitions = resolvedIntervalDefinitions.filter(
-          (definition) =>
-            intervalVisibility?.[definition.key] ??
-            (definition.key === "ci50"
-              ? show50
-              : definition.key === "ci95"
-                ? show95
-                : true),
-        );
+        const visibility = {
+          ci50: show50,
+          ci80: show80,
+          ci95: show95,
+          ...intervalVisibility,
+        };
+        const activeIntervalDefinitions = (
+          intervalDefinitions ?? DEFAULT_INTERVAL_DEFINITIONS
+        ).filter(({ key }) => visibility[key] ?? true);
         const intervalSeries = Object.fromEntries(
           activeIntervalDefinitions.map((definition) => [
             definition.key,
@@ -266,10 +239,7 @@ const useQuantileForecastTraces = ({
 
         sortedPredictions.forEach((pred) => {
           const pointDate = pred.date;
-          const predictionSummary = extractPredictionSummary(
-            pred,
-            fillMissingQuantiles,
-          );
+          const predictionSummary = extractPredictionSummary(pred);
           const normalizedQuantiles = predictionSummary?.quantiles ?? [];
           const values = predictionSummary?.values ?? [];
           const resolvedMedian = predictionSummary?.median ?? null;
@@ -286,6 +256,11 @@ const useQuantileForecastTraces = ({
               values,
               definition.upperQuantile,
             );
+            if (
+              definition.key === "ci80" &&
+              (!Number.isFinite(lowerValue) || !Number.isFinite(upperValue))
+            )
+              return;
             const resolvedLower =
               lowerValue ?? (fillMissingQuantiles ? resolvedMedian : null);
             const resolvedUpper =
@@ -334,35 +309,11 @@ const useQuantileForecastTraces = ({
           const observedValue = observedValueByDate.get(pointDate);
           let formattedRelativeWis = null;
 
-          if (
-            hasScoringBounds(predictionSummary) &&
-            Number.isFinite(observedValue)
-          ) {
-            const pointWis = calculateWIS(
-              observedValue,
-              predictionSummary.median,
-              predictionSummary.lower50,
-              predictionSummary.upper50,
-              predictionSummary.lower95,
-              predictionSummary.upper95,
-            );
-            const baselinePredictionSummary = extractPredictionSummary(
-              baselinePredictionsByDate.get(pointDate),
-              fillMissingQuantiles,
-            );
-            const baselineWis = hasScoringBounds(baselinePredictionSummary)
-              ? calculateWIS(
-                  observedValue,
-                  baselinePredictionSummary.median,
-                  baselinePredictionSummary.lower50,
-                  baselinePredictionSummary.upper50,
-                  baselinePredictionSummary.lower95,
-                  baselinePredictionSummary.upper95,
-                )
-              : null;
+          const baseline = baselinePredictionsByDate.get(pointDate);
+          if (baseline && Number.isFinite(observedValue)) {
             const relativeWis = calculateRelativeWIS(
-              pointWis?.wis ?? null,
-              baselineWis?.wis ?? null,
+              forecastWIS(observedValue, predictionSummary),
+              forecastWIS(observedValue, extractPredictionSummary(baseline)),
             );
 
             if (Number.isFinite(relativeWis)) {
@@ -422,19 +373,19 @@ const useQuantileForecastTraces = ({
 
         const traces = [];
 
-        activeIntervalDefinitions.forEach((definition, intervalIndex) => {
+        const plottedIntervals = activeIntervalDefinitions.filter(
+          ({ key }) => intervalSeries[key].dates.length > 0,
+        );
+        plottedIntervals.forEach((definition, intervalIndex) => {
           const series = intervalSeries[definition.key];
-          if (!series || series.dates.length === 0) {
-            return;
-          }
           traces.push({
             x: [...series.dates, ...series.dates.slice().reverse()],
             y: [...series.upper, ...series.lower.slice().reverse()],
             fill: "toself",
             fillcolor: buildIntervalFillColor(
               modelColor,
-              intervalIndex,
-              activeIntervalDefinitions.length,
+              plottedIntervals.length - 1 - intervalIndex,
+              plottedIntervals.length,
             ),
             line: { color: "transparent" },
             showlegend: false,
@@ -537,6 +488,7 @@ const useQuantileForecastTraces = ({
     showNowcasts,
     showMedian,
     show50,
+    show80,
     show95,
     intervalDefinitions,
     intervalVisibility,

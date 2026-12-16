@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import { Stack, Container, Title, Text } from "@mantine/core";
 import { useView } from "../hooks/useView";
-import { extractPlotData } from "../hooks/extractPlotDataFromURL";
+import { useSurveillanceOverlays } from "../hooks/useSurveillanceOverlays";
 import ChartHeader from "./ChartHeader";
+import SurveillanceOverlayPicker from "./SurveillanceOverlayPicker";
 import { ChartAboutContext } from "../contexts/ChartAboutContext";
 import { getChartAbout } from "../config/aboutHubs";
 import { ChartResetContext } from "../contexts/ChartResetContext";
@@ -46,6 +47,13 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
     availablePeakDates,
     availablePeakModels,
   } = useView();
+  const plotTarget =
+    selectedTarget || (viewType === "fludetailed" ? "wk inc flu hosp" : null);
+  const surveillance = useSurveillanceOverlays(
+    viewType,
+    plotTarget,
+    data?.metadata,
+  );
 
   const [windowSize, setWindowSize] = useState({
     width: window.innerWidth,
@@ -62,17 +70,6 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
 
   const [resetCount, setResetCount] = useState(0);
   const handleResetView = () => setResetCount((count) => count + 1);
-
-  const [isAdded, setIsAdded] = useState(false);
-  const handleSaveToMyPlots = () => {
-    const plotData = extractPlotData(viewType, window.location.href, data);
-    // visual cue to signal it has been added
-    setIsAdded(true);
-    // Reset text after 2 seconds
-    setTimeout(() => setIsAdded(false), 2000);
-    // Temporary console feedback for development
-    console.log("Saved the plot", plotData);
-  };
 
   const chartAbout = getChartAbout(viewType);
 
@@ -167,8 +164,6 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
               <Stack gap="lg">
                 <Stack gap="md" style={{ minHeight: "78vh" }}>
                   <ChartHeader
-                    onSave={handleSaveToMyPlots}
-                    isAdded={isAdded}
                     onShare={handleShare}
                     shareCopied={clipboard.copied}
                     onDownload={handleDownload}
@@ -193,6 +188,19 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
                       setSelectedColumns={setSelectedColumns}
                       windowSize={windowSize}
                       selectedTarget={selectedTarget}
+                      surveillancePicker={
+                        <SurveillanceOverlayPicker
+                          key={`${viewType}:${plotTarget}:${selectedLocation}`}
+                          defaultPathogen={
+                            currentDataset?.shortName === "metrocast"
+                              ? "flu"
+                              : currentDataset?.shortName
+                          }
+                          overlay={surveillance}
+                        />
+                      }
+                      surveillanceTraces={surveillance.traces}
+                      selectedSurveillance={surveillance.selected}
                       peaks={peaks}
                       availablePeakDates={availablePeakDates}
                       availablePeakModels={availablePeakModels}

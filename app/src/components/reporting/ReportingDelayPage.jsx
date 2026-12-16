@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   Anchor,
   ActionIcon,
@@ -277,7 +277,6 @@ const SAMPLE_MAPPING = {
 };
 
 const ReportingDelayPage = () => {
-  const navigate = useNavigate();
   const inputRef = useRef(null);
   const [csvRows, setCsvRows] = useState(() => INITIAL_PARSED.records);
   const [csvHeaders, setCsvHeaders] = useState(() => INITIAL_PARSED.headers);
@@ -676,7 +675,8 @@ const ReportingDelayPage = () => {
                   color="blue"
                   size="xl"
                   radius="xl"
-                  onClick={() => navigate("/toolbox")}
+                  component={Link}
+                  to="/toolbox"
                   aria-label="Back to toolbox"
                 >
                   <IconArrowLeft size={24} stroke={2.25} />

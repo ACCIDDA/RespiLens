@@ -152,7 +152,7 @@ const FluPeak = ({
   setSelectedModels,
   selectedDates,
   chartScale = "linear",
-  intervalVisibility = { median: true, ci50: true, ci95: true },
+  intervalVisibility = { median: true, ci50: true, ci80: true, ci95: true },
   showLegend = true,
   showOtherGroundTruthSeasons = false,
   colorSeed = null,
@@ -177,6 +177,7 @@ const FluPeak = ({
   });
   const showMedian = intervalVisibility?.median ?? true;
   const show50 = intervalVisibility?.ci50 ?? true;
+  const show80 = intervalVisibility?.ci80 ?? true;
   const show95 = intervalVisibility?.ci95 ?? true;
   const normalizedChartScale = normalizeChartScale(chartScale);
 
@@ -292,6 +293,7 @@ const FluPeak = ({
         colorSeed,
         showMedian,
         show50,
+        show80,
         show95,
       }),
     );
@@ -338,6 +340,7 @@ const FluPeak = ({
     peakDates,
     showMedian,
     show50,
+    show80,
     show95,
     showOtherGroundTruthSeasons,
     normalizedChartScale,

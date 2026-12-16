@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import {
   Container,
@@ -32,7 +33,7 @@ import {
 } from "../../data/narratives/index.js";
 import Seo from "../Seo";
 
-const NarrativeBrowser = ({ onNarrativeSelect }) => {
+const NarrativeBrowser = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterTag, setFilterTag] = useState("");
@@ -74,7 +75,10 @@ const NarrativeBrowser = ({ onNarrativeSelect }) => {
           ? "2px solid var(--mantine-primary-color-filled)"
           : undefined,
       }}
-      onClick={() => onNarrativeSelect(narrative.id)}
+      component={Link}
+      to={`/narratives/${narrative.id}`}
+      c="inherit"
+      td="none"
     >
       <Group justify="space-between" align="flex-start" mb="md">
         <div style={{ flex: 1 }}>
@@ -146,10 +150,7 @@ const NarrativeBrowser = ({ onNarrativeSelect }) => {
           variant="light"
           size="xs"
           rightSection={<IconArrowRight size={14} />}
-          onClick={(e) => {
-            e.stopPropagation();
-            onNarrativeSelect(narrative.id);
-          }}
+          component="span"
         >
           Read
         </Button>

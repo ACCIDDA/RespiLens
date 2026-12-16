@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { onPlainClick } from "../utils/linkClick";
 import { useEffect, useState } from "react";
 import { Stack, Box, UnstyledButton } from "@mantine/core";
 import {
@@ -13,7 +15,7 @@ import { DATASETS } from "../config";
 // own heading and icon. `showActive`: highlight the current view (off on pages
 // that are not a chart, where the remembered view is not "where you are").
 const ViewSelector = ({ showActive = true, onNavigate }) => {
-  const { viewType, setViewType } = useView();
+  const { viewType, setViewType, getViewUrl } = useView();
   const [isFluExpanded, setIsFluExpanded] = useState(false);
 
   const fluViews = [
@@ -92,7 +94,9 @@ const ViewSelector = ({ showActive = true, onNavigate }) => {
       data-active={isActive || undefined}
       data-parent-active={isParentActive || undefined}
       aria-current={isActive ? "page" : undefined}
-      onClick={onClick}
+      component={Link}
+      to={getViewUrl(value)}
+      onClick={onPlainClick(onClick)}
     >
       <span className="respilens-nav-row-label">{label}</span>
       {rightSection && (
