@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
+  Anchor,
   Box,
   Center,
   Group,
@@ -171,6 +172,17 @@ const COLUMNS = [
     highestFirst: true,
   },
 ];
+
+const Reference = ({ doi, children }) => (
+  <Anchor
+    href={`https://doi.org/${doi}`}
+    target="_blank"
+    rel="noopener noreferrer"
+    inherit
+  >
+    {children}
+  </Anchor>
+);
 
 const Control = ({ label, children }) => (
   <Stack gap={4}>
@@ -688,6 +700,26 @@ const EvaluationView = ({ location }) => {
               : "Weekly forecasts are scored at all horizons. Peak forecasts are not scored."}
           </b>
         )}
+      </Text>
+      <Text size="xs" c="dimmed" maw={820}>
+        RespiLens displays standard metrics for probabilistic epidemic forecast
+        evaluation. Read more:{" "}
+        <Reference doi="10.1371/journal.pcbi.1008618">
+          Bracher et al. (2021)
+        </Reference>{" "}
+        on the WIS,{" "}
+        <Reference doi="10.1371/journal.pcbi.1011393">
+          Bosse et al. (2023)
+        </Reference>{" "}
+        on log-scale evaluation, and{" "}
+        <Reference doi="10.1073/pnas.2113561119">
+          Cramer et al. (2022)
+        </Reference>{" "}
+        and{" "}
+        <Reference doi="10.1038/s41467-024-50601-9">
+          Mathis et al. (2024)
+        </Reference>{" "}
+        on forecast evaluation.
       </Text>
 
       {!selection ? (
