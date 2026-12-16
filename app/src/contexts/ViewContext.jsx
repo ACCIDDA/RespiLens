@@ -767,6 +767,8 @@ export const ViewProvider = ({ children }) => {
       const newDataset = urlManager.getDatasetFromView(newView);
       const newSearchParams = new URLSearchParams(searchParams);
       newSearchParams.delete(SURVEILLANCE_PARAM);
+      for (const key of [...newSearchParams.keys()])
+        if (key.startsWith("eval")) newSearchParams.delete(key);
 
       const effectiveDefault =
         newDataset?.defaultLocation || APP_CONFIG.defaultLocation;

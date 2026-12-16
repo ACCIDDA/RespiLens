@@ -78,8 +78,9 @@ const useMinimapAlignment = (ref) => {
 };
 
 // Caption under a chart: source (opens the About modal) and freshness on the
-// left, the forecast caution note on the right, aligned with the minimap.
-const ChartCaption = ({ forecastNote = false }) => {
+// left, the forecast caution note on the right, aligned with the minimap
+// (`aligned`: off for charts with wide labels on the left).
+const ChartCaption = ({ forecastNote = false, aligned = true }) => {
   const about = useContext(ChartAboutContext);
   const { metadata } = useView();
   const ref = useRef(null);
@@ -98,9 +99,7 @@ const ChartCaption = ({ forecastNote = false }) => {
       // Pulled up into the chart's bottom margin, so stack above the plot
       // or its container swallows clicks on the source link
       style={{
-        marginTop: mt,
-        paddingLeft: pl,
-        paddingRight: pr,
+        ...(aligned && { marginTop: mt, paddingLeft: pl, paddingRight: pr }),
         position: "relative",
         zIndex: 1,
       }}

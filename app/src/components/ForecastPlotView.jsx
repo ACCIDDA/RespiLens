@@ -79,6 +79,7 @@ const ForecastPlotView = ({
     showOtherGroundTruthSeasons,
     viewType,
     colorSeed,
+    metadata,
   } = useView();
 
   const groundTruth = data?.ground_truth;
@@ -465,6 +466,9 @@ const ForecastPlotView = ({
           setSelectedModels={setSelectedModels}
           activeModels={activeModels}
           pendingModels={pendingModels}
+          modelInfo={metadata?.model_info}
+          target={selectedTarget}
+          showScores
           selectedDates={selectedDates}
           colorSeed={colorSeed}
           keyboardShortcut

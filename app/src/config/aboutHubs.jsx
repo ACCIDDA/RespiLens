@@ -458,12 +458,43 @@ export const ABOUT_HUBS = {
 };
 
 // A source's About window content, title and short name (for "From ...")
-export const getChartAbout = (key) => {
+const ABOUT_EVALUATION = (
+  <>
+    <p>
+      Forecasts are scored against reported data with the weighted interval
+      score (WIS), following CDC's{" "}
+      <a
+        href="https://www.cdc.gov/flu-forecasting/evaluation/2025-2026-report.html"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        FluSight evaluation
+      </a>
+      . Averages over all states include DC and Puerto Rico and exclude the
+      national forecast. Iowa flu ED visits are excluded in 2026–27, as in CDC's
+      report.
+    </p>
+    <p>
+      For MetroCast, samples submitted since 2026–27 are converted to quantiles
+      before scoring. Full-season forecasts are scored relative to the hub's
+      long-term ensemble, because the baseline only covers 4 weeks.
+    </p>
+    <p>
+      Scores use the latest reported data and can change when data are revised.
+    </p>
+  </>
+);
+
+export const getChartAbout = (key, isEvaluation = false) => {
   const config = ABOUT_HUBS[key];
   return (
     config && {
-      title: config.title,
-      content: config.content,
+      title: isEvaluation ? (
+        <Title order={4}>Model evaluation</Title>
+      ) : (
+        config.title
+      ),
+      content: isEvaluation ? ABOUT_EVALUATION : config.content,
       sourceLabel: config.buttonLabel.replace(/^About\s+/, ""),
     }
   );

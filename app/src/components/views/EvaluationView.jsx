@@ -1,0 +1,820 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Alert,
+  Anchor,
+  Box,
+  Center,
+  Group,
+  Loader,
+  ScrollArea,
+  SegmentedControl,
+  Select,
+  Slider,
+  Stack,
+  Table,
+  Text,
+  Tooltip,
+  UnstyledButton,
+} from "@mantine/core";
+import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
+import ChartCaption from "../ChartCaption";
+import { ScoreHeatmap, ScoresOverTime } from "../EvaluationCharts";
+import GradientBar from "../GradientBar";
+import ModelFilters from "../ModelFilters";
+import ModelInfo, { ModelInfoNote } from "../ModelInfo";
+import ModelSelector from "../ModelSelector";
+import { useEvaluation } from "../../hooks/useEvaluation";
+import { useEvaluationFile } from "../../hooks/useEvaluationFile";
+import { useModelListOptions } from "../../hooks/useModelListOptions";
+import { useView } from "../../hooks/useView";
+import { isEnsembleEligible, isModelListed } from "../../utils/modelInfo";
+import { getModelColor } from "../../config/datasets";
+import {
+  DEFAULT_MIN_SUBMITTED,
+  METRICS,
+  evaluateModels,
+  getGradient,
+  selectForecasts,
+} from "../../utils/evaluation";
+
+const SPANS = ["2", "4", "8"];
+
+const formatDate = (date) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+// The parts of the WIS, in the order they are drawn
+const WIS_PARTS = [
+  { key: "under", label: "Underprediction", short: "Under", color: "#2a78d6" },
+  { key: "spread", label: "Spread", short: "Spread", color: "#9aa1ab" },
+  { key: "over", label: "Overprediction", short: "Over", color: "#eb7814" },
+];
+
+const Swatch = ({ color }) => (
+  <Box
+    component="span"
+    mr={4}
+    style={{
+      display: "inline-block",
+      width: 9,
+      height: 9,
+      borderRadius: 2,
+      background: color,
+    }}
+  />
+);
+
+// One model's WIS split into its parts, as shares of the whole
+const WisParts = ({ row }) => {
+  const description = WIS_PARTS.map(
+    ({ key, label }) =>
+      `${label}: ${Math.round((100 * row[key]) / row.wis) || 0}% (${row[key].toPrecision(3)})`,
+  );
+  return (
+    <Tooltip
+      label={description.map((line) => (
+        <div key={line}>{line}</div>
+      ))}
+    >
+      <div
+        role="img"
+        aria-label={description.join(", ")}
+        style={{
+          display: "flex",
+          gap: 1,
+          height: 12,
+          minWidth: 140,
+          overflow: "hidden",
+          borderRadius: 2,
+        }}
+      >
+        {WIS_PARTS.map(({ key, color }) => (
+          <div
+            key={key}
+            style={{ flex: `${row[key]} 0 0`, background: color }}
+          />
+        ))}
+      </div>
+    </Tooltip>
+  );
+};
+
+// `colorBy`: what orders a column's colors, lowest best. Scores are on a log
+// scale, so that one very high score doesn't flatten the others
+const COLUMNS = [
+  {
+    key: "logRelativeWis",
+    label: "Rel. log WIS",
+    help: "Pairwise relative WIS on log-transformed admissions, scaled so that the baseline is 1. Lower is better. This is the score CDC uses to rank models.",
+    digits: 2,
+    colorBy: (row) => Math.log(row.logRelativeWis),
+    logOnly: true,
+  },
+  {
+    key: "relativeWis",
+    label: "Rel. WIS",
+    help: "Pairwise relative WIS, scaled so that the baseline is 1. Lower is better.",
+    digits: 2,
+    colorBy: (row) => Math.log(row.relativeWis),
+  },
+  {
+    key: "logWis",
+    label: "Log WIS",
+    help: "Mean WIS after a log(x + 1) transform of admissions, which gives small and large states similar weight. Lower is better.",
+    digits: 3,
+    colorBy: (row) => Math.log(row.logWis),
+    logOnly: true,
+  },
+  {
+    key: "wis",
+    label: "WIS",
+    help: "Mean weighted interval score. Lower is better. Models that submitted different forecasts are not directly comparable.",
+    digits: 2,
+    colorBy: (row) => Math.log(row.wis),
+  },
+  {
+    key: "parts",
+    label: "WIS breakdown",
+    help: "Share of the WIS due to underprediction, interval width (spread) and overprediction.",
+  },
+  {
+    key: "mae",
+    label: "MAE",
+    help: "Mean absolute error of the median forecast. Lower is better.",
+    digits: 2,
+    colorBy: (row) => Math.log(row.mae),
+  },
+  {
+    key: "coverage50",
+    label: "50% coverage",
+    help: "Percent of reported values inside the 50% prediction interval. A calibrated model is at 50%.",
+    colorBy: (row) => Math.abs(row.coverage50 - 50),
+    digits: 0,
+    suffix: "%",
+  },
+  {
+    key: "coverage95",
+    label: "95% coverage",
+    help: "Percent of reported values inside the 95% prediction interval. A calibrated model is at 95%.",
+    colorBy: (row) => Math.abs(row.coverage95 - 95),
+    digits: 0,
+    suffix: "%",
+  },
+  {
+    key: "submittedPercent",
+    label: "Submitted",
+    help: "Percent of all forecasts (date, horizon and location) that this model submitted, including weeks not reported yet.",
+    digits: 1,
+    suffix: "%",
+    highestFirst: true,
+  },
+];
+
+const Reference = ({ doi, children }) => (
+  <Anchor
+    href={`https://doi.org/${doi}`}
+    target="_blank"
+    rel="noopener noreferrer"
+    inherit
+  >
+    {children}
+  </Anchor>
+);
+
+const Control = ({ label, children }) => (
+  <Stack gap={4}>
+    <Text size="xs" c="dimmed">
+      {label}
+    </Text>
+    {children}
+  </Stack>
+);
+
+const ScoreTable = ({ rows, columns, file, modelInfo, target }) => {
+  const [picked, setSort] = useState(null);
+  // By the first column, CDC's ranking score, until a header is clicked
+  const isPicked = ["model", ...columns.map(({ key }) => key)].includes(
+    picked?.key,
+  );
+  const sortKey = isPicked ? picked.key : columns[0].key;
+  const descending = isPicked && picked.descending;
+  const sorted = useMemo(() => {
+    const direction = descending ? -1 : 1;
+    // Models without a score always go last
+    return [...rows].sort((a, b) => {
+      const x = a[sortKey];
+      const y = b[sortKey];
+      if (Number.isNaN(x) || Number.isNaN(y))
+        return Number.isNaN(x) - Number.isNaN(y);
+      return (
+        direction * (typeof x === "string" ? x.localeCompare(y) : x - y || 0)
+      );
+    });
+  }, [rows, sortKey, descending]);
+
+  const gradients = useMemo(
+    () =>
+      new Map(
+        columns
+          .filter(({ colorBy }) => colorBy)
+          .map(({ key, colorBy }) => [key, getGradient(rows.map(colorBy))]),
+      ),
+    [rows, columns],
+  );
+
+  const header = ({ key, label, help: text, highestFirst = false }) => {
+    const help = text?.replaceAll("the baseline", file.baseline);
+    if (key === "parts")
+      return (
+        <Table.Th key={key}>
+          <Tooltip label={help} multiline w={260}>
+            <div style={{ whiteSpace: "nowrap" }}>
+              <Text fz="sm" fw={600}>
+                {label}
+              </Text>
+              <Text size="xs" c="dimmed" fw={400}>
+                {WIS_PARTS.map((part) => (
+                  <Text span inherit key={part.key} mr={6}>
+                    <Swatch color={part.color} />
+                    {part.short}
+                  </Text>
+                ))}
+              </Text>
+            </div>
+          </Tooltip>
+        </Table.Th>
+      );
+    const isSorted = sortKey === key;
+    const Icon = descending ? IconChevronDown : IconChevronUp;
+    return (
+      <Table.Th
+        key={key}
+        ta={key === "model" ? "left" : "right"}
+        aria-sort={
+          isSorted ? (descending ? "descending" : "ascending") : "none"
+        }
+      >
+        <Tooltip label={help} disabled={!help} multiline w={260}>
+          <UnstyledButton
+            fz="sm"
+            fw={600}
+            style={{ whiteSpace: "nowrap" }}
+            onClick={() =>
+              setSort({
+                key,
+                descending: isSorted ? !descending : highestFirst,
+              })
+            }
+          >
+            {label}
+            {isSorted && (
+              <Icon
+                size={14}
+                style={{ marginLeft: 4, verticalAlign: "middle" }}
+              />
+            )}
+          </UnstyledButton>
+        </Tooltip>
+      </Table.Th>
+    );
+  };
+
+  return (
+    <ScrollArea.Autosize mah="70vh" type="auto">
+      <Table
+        stickyHeader
+        highlightOnHover
+        fz="sm"
+        verticalSpacing={6}
+        horizontalSpacing={6}
+      >
+        <Table.Thead>
+          <Table.Tr>
+            {header({ key: "model", label: "Model" })}
+            {columns.map(header)}
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {sorted.map((row) => (
+            <Table.Tr
+              key={row.model}
+              fw={
+                [file.baseline, file.ensemble].includes(row.model)
+                  ? 700
+                  : undefined
+              }
+            >
+              <Table.Td style={{ whiteSpace: "nowrap" }}>
+                <Box
+                  component="span"
+                  mr={8}
+                  style={{
+                    display: "inline-block",
+                    width: 9,
+                    height: 9,
+                    borderRadius: "50%",
+                    background: getModelColor(row.model),
+                  }}
+                />
+                <Text
+                  span
+                  inherit
+                  mr={4}
+                  {...(row.model !== file.baseline &&
+                    !isEnsembleEligible(modelInfo?.[row.model], target) && {
+                      c: "dimmed",
+                      fs: "italic",
+                    })}
+                >
+                  {row.model}
+                </Text>
+                <span
+                  style={{ display: "inline-flex", verticalAlign: "middle" }}
+                >
+                  <ModelInfo
+                    model={row.model}
+                    info={modelInfo?.[row.model]}
+                    target={target}
+                  />
+                </span>
+              </Table.Td>
+              {columns.map(({ key, digits, suffix = "", colorBy }) =>
+                key === "parts" ? (
+                  <Table.Td key={key}>
+                    <WisParts row={row} />
+                  </Table.Td>
+                ) : (
+                  <Table.Td
+                    key={key}
+                    ta="right"
+                    style={{
+                      fontVariantNumeric: "tabular-nums",
+                      background:
+                        colorBy && gradients.get(key).color(colorBy(row)),
+                    }}
+                  >
+                    {Number.isFinite(row[key])
+                      ? `${row[key].toFixed(digits)}${suffix}`
+                      : "–"}
+                  </Table.Td>
+                ),
+              )}
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </ScrollArea.Autosize>
+  );
+};
+
+const toOptions = (values, label = (value) => value) =>
+  values.map((value) => ({ value, label: label(value) }));
+
+// Every model's scores for a season, over the dates, horizons and places
+// picked: a table, the season over time, or a heatmap.
+const EvaluationView = ({ location }) => {
+  const {
+    currentDataset,
+    metadata,
+    metrocastSpan,
+    selectedModels,
+    selectedTarget,
+  } = useView();
+  const {
+    shown,
+    show,
+    getSetting: get,
+    updateSettings: update,
+    isEveryPlace,
+  } = useEvaluation();
+  const isMetrocast = currentDataset.shortName === "metrocast";
+  const folder = currentDataset.dataPath;
+
+  const { file: index, error: indexError } = useEvaluationFile(
+    folder,
+    "evaluation",
+  );
+  const forecastSpan = isMetrocast ? metrocastSpan : "4wk";
+  const files = index?.[selectedTarget]?.[forecastSpan] || {};
+  const seasons = Object.keys(files);
+  const season = seasons.includes(get("season")) ? get("season") : seasons[0];
+  const { file, error: fileError } = useEvaluationFile(folder, files[season]);
+  const error = indexError || fileError;
+
+  const dates = file?.dates || [];
+  const span = SPANS.includes(get("span")) ? get("span") : null;
+  const pickDate = (key, fallback) =>
+    dates.includes(get(key)) ? get(key) : fallback;
+  const from = span
+    ? dates[Math.max(0, dates.length - Number(span))]
+    : pickDate("from", dates[0]);
+  const to = span ? dates.at(-1) : pickDate("to", dates.at(-1));
+  const isWholeSeason = from === dates[0] && to === dates.at(-1);
+
+  const horizons = (file?.horizons || []).map(String);
+  const horizon = horizons.includes(get("horizon")) ? get("horizon") : null;
+  // The US page averages over the states, as CDC does, or scores the national
+  // forecast; a state's page scores that state. MetroCast averages over every
+  // place, or scores the page's
+  const hasPlaces = location === "US" || isMetrocast;
+  const place =
+    isEveryPlace || (location === "US" && get("place") !== "one")
+      ? null
+      : location;
+  const placeNames = useMemo(
+    () =>
+      new Map(
+        (metadata?.locations || []).map((entry) => [
+          entry.abbreviation,
+          entry.location_name,
+        ]),
+      ),
+    [metadata],
+  );
+  const minSubmitted = Math.min(
+    100,
+    Math.max(0, Number(get("min") ?? DEFAULT_MIN_SUBMITTED) || 0),
+  );
+  // The slider follows the pointer; the scores wait for its release
+  const [sliderValue, setSliderValue] = useState(minSubmitted);
+  useEffect(() => setSliderValue(minSubmitted), [minSubmitted]);
+
+  const selection = useMemo(
+    () =>
+      file &&
+      selectForecasts(file, {
+        from,
+        to,
+        horizon,
+        location: place,
+        minSubmitted,
+      }),
+    [file, from, to, horizon, place, minSubmitted],
+  );
+  const rows = useMemo(
+    () => (selection ? evaluateModels(selection) : []),
+    [selection],
+  );
+
+  // The table and the heatmap list the models that pass the filters; over time,
+  // the model selector has them
+  const [listOptions] = useModelListOptions();
+  const modelInfo = metadata?.model_info;
+  const listedRows = useMemo(
+    () =>
+      shown === "time" || !modelInfo
+        ? rows
+        : rows.filter(({ model }) =>
+            isModelListed(modelInfo[model], selectedTarget, listOptions),
+          ),
+    [rows, shown, modelInfo, selectedTarget, listOptions],
+  );
+
+  // Targets without log scores only have the WIS
+  const metrics = Object.keys(METRICS).filter(
+    (key) =>
+      file?.[METRICS[key].scores] &&
+      (shown !== "heatmap" || METRICS[key].relative),
+  );
+  const metric = metrics.includes(get("metric")) ? get("metric") : metrics[0];
+  const groupings = [
+    ...(place ? [] : [{ value: "place", label: "Place" }]),
+    { value: "date", label: "Forecast date" },
+    { value: "horizon", label: "Horizon" },
+  ];
+  const by = groupings.some(({ value }) => value === get("by"))
+    ? get("by")
+    : groupings[0].value;
+
+  // The models plotted: those of the forecast chart, and the baseline, until
+  // others are picked here
+  const pickedModels = get("models")?.split(",");
+  const plottedModels = useMemo(() => {
+    if (!file) return [];
+    if (pickedModels)
+      return pickedModels.filter((model) => file.models.includes(model));
+    const fromChart = selectedModels.filter((model) =>
+      file.models.includes(model),
+    );
+    return [
+      ...new Set([
+        file.baseline,
+        ...(fromChart.length ? fromChart : [file.ensemble]),
+      ]),
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file, get("models"), selectedModels]);
+  const scoredModels = useMemo(
+    () => new Set(rows.map(({ model }) => model)),
+    [rows],
+  );
+
+  if (error) {
+    return (
+      <Alert color="red" variant="light" title="Unable to load the scores">
+        {error.message}
+      </Alert>
+    );
+  }
+  if (!index) {
+    return (
+      <Center h={300}>
+        <Loader />
+      </Center>
+    );
+  }
+
+  if (!season) {
+    return (
+      <Text size="sm" c="dimmed">
+        No scores for this target
+        {forecastSpan === "season" &&
+          " over the full season. Select 4 weeks instead"}
+        .
+      </Text>
+    );
+  }
+
+  const dateOptions = (isAllowed) =>
+    dates
+      .filter(isAllowed)
+      .map((date) => ({ value: date, label: formatDate(date) }));
+
+  return (
+    <Stack gap="md">
+      <Group gap="lg" align="flex-end">
+        <Control label="Show">
+          <SegmentedControl
+            size="xs"
+            data={[
+              { value: "table", label: "Table" },
+              { value: "time", label: "Over time" },
+              { value: "heatmap", label: "Heatmap" },
+            ]}
+            value={shown}
+            onChange={show}
+            aria-label="Show"
+          />
+        </Control>
+        <Control label="Season">
+          <Select
+            size="xs"
+            w={120}
+            data={seasons.map((value) => ({
+              value,
+              label: value.replace("-20", "–"),
+            }))}
+            value={season}
+            onChange={(value) =>
+              update({ season: value, from: null, to: null })
+            }
+            allowDeselect={false}
+            aria-label="Season"
+          />
+        </Control>
+        <Control label="Forecast dates">
+          <Group gap="xs">
+            <SegmentedControl
+              size="xs"
+              data={[
+                ...SPANS.map((value) => ({ value, label: `Last ${value}` })),
+                { value: "season", label: "Season" },
+              ]}
+              // Nothing is highlighted for other dates
+              value={span || (isWholeSeason ? "season" : "")}
+              onChange={(value) =>
+                update({
+                  span: value === "season" ? null : value,
+                  from: null,
+                  to: null,
+                })
+              }
+              aria-label="Forecast dates"
+            />
+            <Select
+              size="xs"
+              w={130}
+              data={dateOptions((date) => date <= to)}
+              value={from ?? null}
+              onChange={(value) => update({ span: null, from: value, to })}
+              allowDeselect={false}
+              aria-label="First forecast date"
+            />
+            <Text size="xs" c="dimmed">
+              to
+            </Text>
+            <Select
+              size="xs"
+              w={130}
+              data={dateOptions((date) => date >= from)}
+              value={to ?? null}
+              onChange={(value) => update({ span: null, from, to: value })}
+              allowDeselect={false}
+              aria-label="Last forecast date"
+            />
+          </Group>
+        </Control>
+        <Control label="Horizon (weeks)">
+          {horizons.length <= 4 ? (
+            <SegmentedControl
+              size="xs"
+              data={[{ value: "all", label: "All" }, ...toOptions(horizons)]}
+              value={horizon ?? "all"}
+              onChange={(value) =>
+                update({ horizon: value === "all" ? null : value })
+              }
+              aria-label="Horizon"
+            />
+          ) : (
+            <Select
+              size="xs"
+              w={100}
+              data={[{ value: "all", label: "All" }, ...toOptions(horizons)]}
+              value={horizon ?? "all"}
+              onChange={(value) =>
+                update({ horizon: value === "all" ? null : value })
+              }
+              allowDeselect={false}
+              aria-label="Horizon"
+            />
+          )}
+        </Control>
+        {hasPlaces && (
+          <Control label="Places">
+            <SegmentedControl
+              size="xs"
+              data={[
+                {
+                  value: "every",
+                  label: isMetrocast ? "All places" : "All states",
+                },
+                {
+                  value: "one",
+                  label: isMetrocast
+                    ? `${placeNames.get(location) || location} only`
+                    : "National only",
+                },
+              ]}
+              value={place ? "one" : "every"}
+              onChange={(value) =>
+                update({ place: value === "every" ? null : value })
+              }
+              aria-label="Places"
+            />
+          </Control>
+        )}
+        <Control label={`Minimum submitted: ${sliderValue}% of forecasts`}>
+          <Slider
+            w={280}
+            h={26}
+            size="sm"
+            min={0}
+            max={100}
+            step={5}
+            label={null}
+            value={sliderValue}
+            onChange={setSliderValue}
+            onChangeEnd={(value) =>
+              update({ min: value === DEFAULT_MIN_SUBMITTED ? null : value })
+            }
+            thumbLabel="Minimum % of forecasts submitted"
+          />
+        </Control>
+        {shown !== "time" && modelInfo && (
+          <Control label="Models">
+            <Group gap="xs">
+              <ModelFilters />
+            </Group>
+          </Control>
+        )}
+      </Group>
+
+      <Text size="xs" c="dimmed" maw={820}>
+        RespiLens displays standard metrics for probabilistic epidemic forecast
+        evaluation. Read more:{" "}
+        <Reference doi="10.1371/journal.pcbi.1008618">
+          Bracher et al. (2021)
+        </Reference>{" "}
+        on the WIS,{" "}
+        <Reference doi="10.1371/journal.pcbi.1011393">
+          Bosse et al. (2023)
+        </Reference>{" "}
+        on log-scale evaluation, and{" "}
+        <Reference doi="10.1073/pnas.2113561119">
+          Cramer et al. (2022)
+        </Reference>{" "}
+        and{" "}
+        <Reference doi="10.1038/s41467-024-50601-9">
+          Mathis et al. (2024)
+        </Reference>{" "}
+        on forecast evaluation. As not all models forecast every date and
+        location, the relative scores compare each pair of models on the
+        forecasts they both submitted. The absolute scores use all the forecasts
+        a model submitted.
+        <b>
+          {" "}
+          {forecastSpan === "4wk"
+            ? "RespiLens evaluation scores 4-week-ahead forecasts, on horizons 0 to 3."
+            : "RespiLens evaluation scores full-season weekly forecasts at all horizons. Peak forecasts are not scored."}
+        </b>
+      </Text>
+
+      {!selection ? (
+        <Center h={300}>
+          <Loader />
+        </Center>
+      ) : selection.total === 0 ? (
+        <Text size="sm" c="dimmed">
+          No scored forecasts for this location, target and dates.
+        </Text>
+      ) : (
+        <>
+          <Text size="sm" c="dimmed" aria-live="polite">
+            {listedRows.length} of {selection.modelCount} models, scored on{" "}
+            {selection.total.toLocaleString("en-US")} forecasts.
+          </Text>
+          {shown !== "table" && (
+            <Group gap="lg" align="flex-end">
+              <Control label="Score">
+                <SegmentedControl
+                  size="xs"
+                  data={toOptions(metrics, (key) => METRICS[key].label)}
+                  value={metric}
+                  onChange={(value) => update({ metric: value })}
+                  aria-label="Score"
+                />
+              </Control>
+              {shown === "heatmap" && (
+                <Control label="By">
+                  <SegmentedControl
+                    size="xs"
+                    data={groupings}
+                    value={by}
+                    onChange={(value) => update({ by: value })}
+                    aria-label="Columns of the heatmap"
+                  />
+                </Control>
+              )}
+            </Group>
+          )}
+          {shown === "table" && <GradientBar />}
+          {shown === "table" && (
+            <ScoreTable
+              rows={listedRows}
+              columns={COLUMNS.filter(
+                ({ logOnly }) => !logOnly || file.log_wis,
+              )}
+              file={file}
+              modelInfo={modelInfo}
+              target={selectedTarget}
+            />
+          )}
+          {shown === "time" && (
+            <ScoresOverTime
+              selection={selection}
+              metric={metric}
+              selectedModels={plottedModels}
+            />
+          )}
+          {shown === "heatmap" && (
+            <ScoreHeatmap
+              selection={selection}
+              metric={metric}
+              by={by}
+              models={[...listedRows]
+                .sort(
+                  (a, b) => (a[metric] || Infinity) - (b[metric] || Infinity),
+                )
+                .map(({ model }) => model)}
+              placeNames={placeNames}
+            />
+          )}
+          {shown === "table" && <ModelInfoNote />}
+        </>
+      )}
+      <div>
+        <ChartCaption aligned={shown === "time"} />
+        {shown === "time" && selection?.total > 0 && (
+          <ModelSelector
+            models={file.models}
+            selectedModels={plottedModels}
+            setSelectedModels={(models) =>
+              update({ models: models.length ? models.join(",") : null })
+            }
+            activeModels={scoredModels}
+            modelInfo={modelInfo}
+            target={selectedTarget}
+            scoreRows={rows}
+            keyboardShortcut
+          />
+        )}
+      </div>
+    </Stack>
+  );
+};
+
+export default EvaluationView;

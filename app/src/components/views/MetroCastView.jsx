@@ -920,7 +920,10 @@ const MetroCastView = ({
           colorSeed={colorSeed}
           activeModels={activeModels}
           pendingModels={pendingModels}
+          modelInfo={metadata?.model_info}
           modelTags={modelTags}
+          target={selectedTarget}
+          showScores
           selectedDates={selectedDates}
           keyboardShortcut
         />
