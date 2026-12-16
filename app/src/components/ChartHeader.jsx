@@ -1,7 +1,6 @@
 import { INTERVAL_KEYS } from "../config/forecastIntervals";
 import { useContext } from "react";
 import {
-  Badge,
   Group,
   Stack,
   Title,
@@ -123,27 +122,34 @@ const ChartHeader = ({ onShare, shareCopied, onDownload, onResetView }) => {
           style={{ columnGap: "var(--mantine-spacing-lg)", rowGap: 2 }}
         >
           {canEvaluate && (
-            <Group gap={6} wrap="nowrap">
-              <SegmentedControl
-                size="xs"
-                value={isEvaluation ? "evaluation" : "forecasts"}
-                onChange={(value) => setIsEvaluation(value === "evaluation")}
-                data={[
-                  { value: "forecasts", label: "Forecasts" },
-                  { value: "evaluation", label: "Evaluation" },
-                ]}
-                aria-label="Forecasts, or how past ones scored"
-                style={{ flexShrink: 0 }}
-              />
-              <Badge
-                size="sm"
-                variant="filled"
-                color="red"
-                style={{ flexShrink: 0 }}
-              >
-                New
-              </Badge>
-            </Group>
+            <SegmentedControl
+              size="xs"
+              value={isEvaluation ? "evaluation" : "forecasts"}
+              onChange={(value) => setIsEvaluation(value === "evaluation")}
+              data={[
+                { value: "forecasts", label: "Forecasts" },
+                {
+                  value: "evaluation",
+                  label: (
+                    <>
+                      Evaluation
+                      <Text
+                        component="sup"
+                        c="red.7"
+                        fw={700}
+                        fz={9}
+                        lh={0}
+                        ml={2}
+                      >
+                        New
+                      </Text>
+                    </>
+                  ),
+                },
+              ]}
+              aria-label="Forecasts or evaluation"
+              style={{ flexShrink: 0, maxWidth: "none" }}
+            />
           )}
           {currentDataset?.hasDateSelector && !isEvaluation && (
             <Group gap={6} wrap="nowrap" align="flex-start">

@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from "react";
-import { useSessionStorage } from "@mantine/hooks";
 import {
   Group,
   NumberInput,
@@ -19,14 +18,12 @@ import AddPickerButton from "./AddPickerButton";
 import { getModelColor, getModelStyle } from "../config/datasets";
 import { useKeyboardShortcut } from "../hooks/useKeyboardShortcut";
 import ShortcutHint from "./ShortcutHint";
+import GradientBar from "./GradientBar";
+import ModelFilters from "./ModelFilters";
 import ModelInfo, { ModelInfoNote } from "./ModelInfo";
-import { isEnsemble, isEnsembleEligible } from "../utils/modelInfo";
-import {
-  METRICS,
-  getTargetMetrics,
-  tint,
-  versusBaseline,
-} from "../utils/evaluation";
+import { isEnsembleEligible, isModelListed } from "../utils/modelInfo";
+import { METRICS, getTargetMetrics, getGradient } from "../utils/evaluation";
+import { useModelListOptions } from "../hooks/useModelListOptions";
 import { useModelScores } from "../hooks/useModelScores";
 import { PENDING_NOTE } from "../utils/pendingForecasts";
 
@@ -60,29 +57,19 @@ const PendingBadge = ({ pending }) => (
   </Tooltip>
 );
 
-const KIND_OPTIONS = [
-  { value: "all", label: "Ensembles and others" },
-  { value: "ensembles", label: "Ensembles only" },
-  { value: "single", label: "No ensembles" },
-];
-const HUB_OPTIONS = [
-  { value: "all", label: "In or out of hub ensemble" },
-  { value: "in", label: "In hub ensemble" },
-  { value: "out", label: "Not in hub ensemble" },
-];
 const PERIOD_OPTIONS = [
   { value: "season", label: "Whole season" },
   { value: "8", label: "Last 8 weeks" },
   { value: "selected", label: "Selected dates" },
 ];
 const SCORED_DATES_NOTE = {
-  8: (scored) => ` (last ${scored} forecast dates scored)`,
-  selected: (scored, selected) =>
-    ` (${scored} of ${selected} selected forecast dates)`,
+  8: (scored) => `, last ${scored} forecast dates`,
+  selected: (scored, selected) => `, ${scored} of ${selected} selected dates`,
 };
 const MIN_SUBMITTED_OPTIONS = ["0", "25", "50", "75", "90"].map((value) => ({
   value,
-  label: value === "0" ? "Any % submitted" : `At least ${value}% submitted`,
+  label:
+    value === "0" ? "No minimum submitted" : `At least ${value}% submitted`,
 }));
 
 // Model picker under the chart: one filterable checklist, coloured like the
@@ -120,20 +107,7 @@ const ModelSelector = ({
   const [expanded, setExpanded] = useState(true);
   const [scope, setScope] = useState("all");
   const [search, setSearch] = useState("");
-  // Kept for the browser session: the view remounts when the location changes
-  const [options, setOptions] = useSessionStorage({
-    key: "respilens-model-list",
-    defaultValue: {
-      kind: "all",
-      hub: "all",
-      metric: "",
-      period: "season",
-      minSubmitted: "0",
-    },
-    getInitialValueInEffect: false,
-  });
-  const setOption = (key, value) =>
-    setOptions((current) => ({ ...current, [key]: value }));
+  const [options, setOption] = useModelListOptions();
   const [topCount, setTopCount] = useState(5);
   const metrics = target ? getTargetMetrics(target) : [];
   // A log score picked for admissions becomes the plain one for ED visits
@@ -191,19 +165,21 @@ const ModelSelector = ({
   const query = search.toLowerCase().trim();
   // Searching always looks through every model
   const pool = query || scope === "all" ? models : selectedModels;
-  const { kind, hub } = modelInfo ? options : { kind: "all", hub: "all" };
-  const isFiltered = Boolean(query) || kind !== "all" || hub !== "all";
+  const isFiltered =
+    Boolean(query) ||
+    Boolean(modelInfo && (options.kind !== "all" || options.hub !== "all"));
   const isMatch = (model) =>
     model.toLowerCase().includes(query) &&
-    (kind === "all" ||
-      isEnsemble(modelInfo[model]) === (kind === "ensembles")) &&
-    (hub === "all" ||
-      isEnsembleEligible(modelInfo[model], target) === (hub === "in"));
+    (!modelInfo || isModelListed(modelInfo[model], target, options));
   // Best score first; models without one keep their order, after the others
   const getScore = (model) => scores.get(model)?.[metric] ?? Infinity;
   const visibleModels = pool
     .filter(isMatch)
     .sort((a, b) => getScore(a) - getScore(b) || 0);
+  // On a log scale, so that one very high score doesn't flatten the others
+  const gradient = getGradient(
+    visibleModels.map((model) => Math.log(getScore(model))),
+  );
 
   const toggle = (model) => {
     if (disabled || !isActive(model)) return;
@@ -349,28 +325,7 @@ const ModelSelector = ({
 
       {expanded && (modelInfo || hasScores) && (
         <Group gap="sm" wrap="wrap">
-          {modelInfo && (
-            <>
-              <Select
-                size="xs"
-                w={170}
-                data={KIND_OPTIONS}
-                value={kind}
-                onChange={(value) => setOption("kind", value)}
-                allowDeselect={false}
-                aria-label="Filter ensembles"
-              />
-              <Select
-                size="xs"
-                w={195}
-                data={HUB_OPTIONS}
-                value={hub}
-                onChange={(value) => setOption("hub", value)}
-                allowDeselect={false}
-                aria-label="Filter by use in the hub's ensemble"
-              />
-            </>
-          )}
+          {modelInfo && <ModelFilters />}
           {hasScores && (
             <Select
               size="xs"
@@ -415,7 +370,7 @@ const ModelSelector = ({
               {allowMultiple && (
                 <Group gap={6} wrap="nowrap">
                   <Tooltip
-                    label="Plot only the best models listed that have a forecast"
+                    label="Select the models with the best scores"
                     openDelay={300}
                   >
                     <Anchor
@@ -451,7 +406,7 @@ const ModelSelector = ({
               {query
                 ? `No model matches “${search.trim()}”.`
                 : isFiltered
-                  ? "No model matches these filters."
+                  ? "No models match these filters."
                   : "No models selected. Search above or switch to All."}
             </Text>
           ) : (
@@ -551,9 +506,7 @@ const ModelSelector = ({
                     style={{
                       fontVariantNumeric: "tabular-nums",
                       borderRadius: 3,
-                      background:
-                        score &&
-                        tint(versusBaseline(score[METRICS[metric].ratio])),
+                      background: gradient.color(Math.log(getScore(model))),
                     }}
                     title={
                       score &&
@@ -619,6 +572,12 @@ const ModelSelector = ({
               yet and should be considered with caution.
             </Text>
           )}
+          {metric && gradient.max > gradient.min && (
+            <GradientBar
+              best={Math.exp(gradient.min).toPrecision(3)}
+              worst={Math.exp(gradient.max).toPrecision(3)}
+            />
+          )}
           {hasScores && metric && !scoreRows && (
             <Text size="xs" c="dimmed">
               {pageScores.error
@@ -626,8 +585,8 @@ const ModelSelector = ({
                 : !pageScores.rows
                   ? "Loading scores…"
                   : !pageScores.scoredDates.length
-                    ? "None of the selected dates can be scored yet: no week they forecast has been reported."
-                    : `${METRICS[metric].label}: ${pageScores.season.replace("-20", "–")} season${SCORED_DATES_NOTE[options.period]?.(pageScores.scoredDates.length, selectedDates.length) ?? ""}, ${pageScores.places}, ${pageScores.horizons}. Lower is better: green beats ${pageScores.baseline}, magenta does worse; – if a model has no score.`}
+                    ? "No data reported yet to score the selected dates."
+                    : `${METRICS[metric].label}: ${pageScores.season.replace("-20", "–")} season${SCORED_DATES_NOTE[options.period]?.(pageScores.scoredDates.length, selectedDates.length) ?? ""}, ${pageScores.places}, ${pageScores.horizons}`}
             </Text>
           )}
           {modelInfo && <ModelInfoNote />}

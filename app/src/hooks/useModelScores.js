@@ -14,7 +14,7 @@ import { useView } from "./useView";
  * @param {boolean} isAvailable - Whether to look for scores at all
  * @param {"season"|"8"|"selected"} period - That whole season, its last 8 forecast dates scored, or the selected dates
  * @param {boolean} isNeeded - Whether to load them: the files are large
- * @returns {{hasScores: boolean, rows: Object[]|null, season: string|undefined, scoredDates: string[], baseline: string|undefined, horizons: string, places: string, error: Error|undefined}}
+ * @returns {{hasScores: boolean, rows: Object[]|null, season: string|undefined, scoredDates: string[], horizons: string, places: string, error: Error|undefined}}
  */
 export const useModelScores = ({
   isAvailable,
@@ -65,10 +65,9 @@ export const useModelScores = ({
     rows,
     season,
     scoredDates,
-    baseline: file?.baseline,
     horizons:
       currentDataset?.shortName === "metrocast"
-        ? "only the 4-week-ahead forecasts (horizons 0–3) are scored"
+        ? "4-week-ahead target only"
         : "all horizons",
     places: selectedLocation === "US" ? "all states" : "this location",
     error,

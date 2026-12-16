@@ -18,3 +18,8 @@ export const isEnsembleEligible = (info, target = null) => {
     info.designated_targets.includes(target)
   );
 };
+
+/** Whether a model passes the model filters (components/ModelFilters.jsx). */
+export const isModelListed = (info, target, { kind, hub }) =>
+  (kind === "all" || isEnsemble(info) === (kind === "ensembles")) &&
+  (hub === "all" || isEnsembleEligible(info, target) === (hub === "in"));

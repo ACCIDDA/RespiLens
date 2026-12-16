@@ -1,0 +1,42 @@
+import { Select } from "@mantine/core";
+import { useModelListOptions } from "../hooks/useModelListOptions";
+
+const KIND_OPTIONS = [
+  { value: "all", label: "All model types" },
+  { value: "ensembles", label: "Ensembles only" },
+  { value: "single", label: "Exclude ensembles" },
+];
+const HUB_OPTIONS = [
+  { value: "all", label: "Hub ensemble: all" },
+  { value: "in", label: "Hub ensemble: included" },
+  { value: "out", label: "Hub ensemble: not included" },
+];
+
+/** Filters a list of models by type and by use in the hub's ensemble. */
+const ModelFilters = () => {
+  const [{ kind, hub }, setOption] = useModelListOptions();
+  return (
+    <>
+      <Select
+        size="xs"
+        w={170}
+        data={KIND_OPTIONS}
+        value={kind}
+        onChange={(value) => setOption("kind", value)}
+        allowDeselect={false}
+        aria-label="Filter ensembles"
+      />
+      <Select
+        size="xs"
+        w={215}
+        data={HUB_OPTIONS}
+        value={hub}
+        onChange={(value) => setOption("hub", value)}
+        allowDeselect={false}
+        aria-label="Filter by use in the hub's ensemble"
+      />
+    </>
+  );
+};
+
+export default ModelFilters;

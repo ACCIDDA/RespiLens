@@ -13,7 +13,13 @@ import {
 import { useChartReset } from "../hooks/useChartReset";
 import { usePersistentXRange } from "../hooks/usePersistentXRange";
 import { useView } from "../hooks/useView";
-import { METRICS, scoreBy } from "../utils/evaluation";
+import GradientBar from "./GradientBar";
+import {
+  METRICS,
+  SCORE_COLORS,
+  getGradient,
+  scoreBy,
+} from "../utils/evaluation";
 import { copyRange, getRelayoutXRange } from "../utils/plotRange";
 
 const RATIO_TICKS = [0.1, 0.2, 0.3, 0.5, 0.7, 1, 1.5, 2, 3, 5, 10];
@@ -142,13 +148,6 @@ export const ScoresOverTime = ({ selection, metric, selectedModels }) => {
   );
 };
 
-// Green for a third of the baseline's error or less, magenta for triple or
-// more, as in the table; gray at 1 so that missing scores stay blank
-const RATIO_COLORS = [
-  [0, "rgba(47, 158, 68, 0.9)"],
-  [0.5, "rgba(128, 128, 128, 0.1)"],
-  [1, "rgba(192, 38, 168, 0.9)"],
-];
 const MAX_WITH_NUMBERS = 12;
 
 const formatGroup = (group, by, placeNames) => {
@@ -173,74 +172,87 @@ export const ScoreHeatmap = ({ selection, metric, by, models, placeNames }) => {
   const rows = models.filter((model) => model !== file.baseline);
   const names = groups.map((group) => formatGroup(group, by, placeNames));
   const ratios = rows.map((model) => values.get(model));
+  const { min, max } = getGradient(
+    ratios.flat().map((ratio) => (ratio ? Math.log(ratio) : NaN)),
+  );
   const hasNumbers = groups.length <= MAX_WITH_NUMBERS;
   // State codes and city slugs are short enough for the axis
   const ticks = by === "place" ? groups : names;
 
   const base = getBaseChartLayout(colorScheme);
   return (
-    <ScrollArea type="auto">
-      <Plot
-        useResizeHandler
-        style={{
-          width: "100%",
-          minWidth: 240 + groups.length * (hasNumbers ? 42 : 15),
-          height: 90 + rows.length * 20 + (groups.length > 60 ? 60 : 0),
-        }}
-        data={[
-          {
-            type: "heatmap",
-            x: groups.map((_, i) => i),
-            y: rows.map((_, i) => i),
-            z: ratios.map((row) =>
-              row.map((ratio) => (ratio ? Math.log(ratio) : null)),
-            ),
-            text: ratios.map((row) =>
-              row.map((ratio) => (ratio ? ratio.toFixed(2) : "")),
-            ),
-            customdata: rows.map((model) => names.map((name) => [model, name])),
-            texttemplate: hasNumbers ? "%{text}" : undefined,
-            hovertemplate: `<b>%{customdata[0]}</b><br>%{customdata[1]}<br>${METRICS[metric].label}: %{text}<extra></extra>`,
-            hoverongaps: false,
-            zmin: -Math.log(3),
-            zmax: Math.log(3),
-            colorscale: RATIO_COLORS,
-            xgap: 1,
-            ygap: 1,
-            showscale: false,
-          },
-        ]}
-        layout={{
-          ...base,
-          dragmode: false,
-          margin: { l: 60, r: 20, t: 40, b: 10 },
-          xaxis: {
-            ...base.xaxis,
-            side: "top",
-            showline: false,
-            showgrid: false,
-            ticks: "",
-            tickvals: groups.map((_, i) => i),
-            ticktext: ticks,
-            tickfont: { ...base.xaxis.tickfont, size: 10 },
-            fixedrange: true,
-          },
-          yaxis: {
-            ...base.yaxis,
-            autorange: "reversed",
-            showline: false,
-            showgrid: false,
-            ticks: "",
-            tickvals: rows.map((_, i) => i),
-            ticktext: rows.map((model) =>
-              model === file.ensemble ? `<b>${model}</b>` : model,
-            ),
-            tickfont: { ...base.yaxis.tickfont, size: 11 },
-            fixedrange: true,
-          },
-        }}
-        config={PLOT_CONFIG}
-      />
-    </ScrollArea>
+    <>
+      {max > min && (
+        <GradientBar
+          best={Math.exp(min).toFixed(2)}
+          worst={Math.exp(max).toFixed(2)}
+        />
+      )}
+      <ScrollArea type="auto">
+        <Plot
+          useResizeHandler
+          style={{
+            width: "100%",
+            minWidth: 240 + groups.length * (hasNumbers ? 42 : 15),
+            height: 90 + rows.length * 20 + (groups.length > 60 ? 60 : 0),
+          }}
+          data={[
+            {
+              type: "heatmap",
+              x: groups.map((_, i) => i),
+              y: rows.map((_, i) => i),
+              z: ratios.map((row) =>
+                row.map((ratio) => (ratio ? Math.log(ratio) : null)),
+              ),
+              text: ratios.map((row) =>
+                row.map((ratio) => (ratio ? ratio.toFixed(2) : "")),
+              ),
+              customdata: rows.map((model) =>
+                names.map((name) => [model, name]),
+              ),
+              texttemplate: hasNumbers ? "%{text}" : undefined,
+              hovertemplate: `<b>%{customdata[0]}</b><br>%{customdata[1]}<br>${METRICS[metric].label}: %{text}<extra></extra>`,
+              hoverongaps: false,
+              zmin: min,
+              zmax: max,
+              colorscale: SCORE_COLORS.map((color, i) => [i / 2, color]),
+              xgap: 1,
+              ygap: 1,
+              showscale: false,
+            },
+          ]}
+          layout={{
+            ...base,
+            dragmode: false,
+            margin: { l: 60, r: 20, t: 40, b: 10 },
+            xaxis: {
+              ...base.xaxis,
+              side: "top",
+              showline: false,
+              showgrid: false,
+              ticks: "",
+              tickvals: groups.map((_, i) => i),
+              ticktext: ticks,
+              tickfont: { ...base.xaxis.tickfont, size: 10 },
+              fixedrange: true,
+            },
+            yaxis: {
+              ...base.yaxis,
+              autorange: "reversed",
+              showline: false,
+              showgrid: false,
+              ticks: "",
+              tickvals: rows.map((_, i) => i),
+              ticktext: rows.map((model) =>
+                model === file.ensemble ? `<b>${model}</b>` : model,
+              ),
+              tickfont: { ...base.yaxis.tickfont, size: 11 },
+              fixedrange: true,
+            },
+          }}
+          config={PLOT_CONFIG}
+        />
+      </ScrollArea>
+    </>
   );
 };

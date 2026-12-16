@@ -18,20 +18,21 @@ import {
 import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import ChartCaption from "../ChartCaption";
 import { ScoreHeatmap, ScoresOverTime } from "../EvaluationCharts";
+import GradientBar from "../GradientBar";
+import ModelFilters from "../ModelFilters";
 import ModelInfo, { ModelInfoNote } from "../ModelInfo";
 import ModelSelector from "../ModelSelector";
 import { useEvaluation } from "../../hooks/useEvaluation";
 import { useEvaluationFile } from "../../hooks/useEvaluationFile";
+import { useModelListOptions } from "../../hooks/useModelListOptions";
 import { useView } from "../../hooks/useView";
-import { isEnsembleEligible } from "../../utils/modelInfo";
+import { isEnsembleEligible, isModelListed } from "../../utils/modelInfo";
 import { getModelColor } from "../../config/datasets";
 import {
   METRICS,
-  clamp,
   evaluateModels,
+  getGradient,
   selectForecasts,
-  tint,
-  versusBaseline,
 } from "../../utils/evaluation";
 
 const SPANS = ["2", "4", "8"];
@@ -43,10 +44,6 @@ const formatDate = (date) =>
     year: "numeric",
     timeZone: "UTC",
   });
-
-// On target is fully good; `neutral` points off is neutral
-const nearTo = (ideal, neutral) => (value) =>
-  clamp(1 - Math.abs(value - ideal) / neutral);
 
 // The parts of the WIS, in the order they are drawn
 const WIS_PARTS = [
@@ -104,69 +101,71 @@ const WisParts = ({ row }) => {
   );
 };
 
+// `colorBy`: what orders a column's colors, lowest best. Scores are on a log
+// scale, so that one very high score doesn't flatten the others
 const COLUMNS = [
   {
     key: "logRelativeWis",
     label: "Rel. log WIS",
-    help: "Log WIS relative to the baseline, comparing models on the forecasts they share. Below 1 is better than the baseline. CDC ranks models by this score.",
+    help: "Pairwise relative WIS on log-transformed admissions, scaled so that the baseline is 1. Lower is better. This is the score CDC uses to rank models.",
     digits: 2,
-    goodness: (row) => versusBaseline(row.logRelativeWis),
+    colorBy: (row) => Math.log(row.logRelativeWis),
     logOnly: true,
   },
   {
     key: "relativeWis",
     label: "Rel. WIS",
-    help: "WIS relative to the baseline, comparing models on the forecasts they share. Below 1 is better than the baseline.",
+    help: "Pairwise relative WIS, scaled so that the baseline is 1. Lower is better.",
     digits: 2,
-    goodness: (row) => versusBaseline(row.relativeWis),
+    colorBy: (row) => Math.log(row.relativeWis),
   },
   {
     key: "logWis",
     label: "Log WIS",
-    help: "Mean WIS of the natural log of admissions plus one, log(x + 1), so large places do not dominate. Lower is better. Color: against the baseline on the same forecasts.",
+    help: "Mean WIS after a log(x + 1) transform of admissions, which gives small and large states similar weight. Lower is better.",
     digits: 3,
-    goodness: (row) => versusBaseline(row.logWisToBaseline),
+    colorBy: (row) => Math.log(row.logWis),
     logOnly: true,
   },
   {
     key: "wis",
     label: "WIS",
-    help: "Mean weighted interval score over all submitted quantiles. Lower is better. Compare models with care when they did not submit the same forecasts. Color: against the baseline on the same forecasts.",
+    help: "Mean weighted interval score. Lower is better. Models that submitted different forecasts are not directly comparable.",
     digits: 2,
-    goodness: (row) => versusBaseline(row.wisToBaseline),
+    colorBy: (row) => Math.log(row.wis),
   },
   {
     key: "parts",
     label: "WIS breakdown",
-    help: "What share of the WIS comes from forecasts too low (underprediction), too high (overprediction), and from the width of the intervals (spread).",
+    help: "Share of the WIS due to underprediction, interval width (spread) and overprediction.",
   },
   {
     key: "mae",
     label: "MAE",
-    help: "Mean absolute error of the median forecast. Lower is better. Color: against the baseline on the same forecasts.",
+    help: "Mean absolute error of the median forecast. Lower is better.",
     digits: 2,
-    goodness: (row) => versusBaseline(row.maeToBaseline),
+    colorBy: (row) => Math.log(row.mae),
   },
   {
     key: "coverage50",
     label: "50% coverage",
-    help: "How often the 50% interval held the reported value. Ideally 50%.",
-    goodness: (row) => nearTo(50, 15)(row.coverage50),
+    help: "Percent of reported values inside the 50% prediction interval. A calibrated model is at 50%.",
+    colorBy: (row) => Math.abs(row.coverage50 - 50),
     digits: 0,
     suffix: "%",
   },
   {
     key: "coverage95",
     label: "95% coverage",
-    help: "How often the 95% interval held the reported value. Ideally 95%.",
-    goodness: (row) => nearTo(95, 5)(row.coverage95),
+    help: "Percent of reported values inside the 95% prediction interval. A calibrated model is at 95%.",
+    colorBy: (row) => Math.abs(row.coverage95 - 95),
     digits: 0,
     suffix: "%",
   },
   {
     key: "submittedPercent",
     label: "Submitted",
-    help: "Share of the forecasts that can be scored (date, horizon and location) this model submitted.",
+    help: "Percent of all scored forecasts (date, horizon and location) that this model submitted.",
     digits: 1,
     suffix: "%",
     highestFirst: true,
@@ -203,6 +202,16 @@ const ScoreTable = ({ rows, columns, file, modelInfo, target }) => {
       );
     });
   }, [rows, sortKey, descending]);
+
+  const gradients = useMemo(
+    () =>
+      new Map(
+        columns
+          .filter(({ colorBy }) => colorBy)
+          .map(({ key, colorBy }) => [key, getGradient(rows.map(colorBy))]),
+      ),
+    [rows, columns],
+  );
 
   const header = ({ key, label, help: text, highestFirst = false }) => {
     const help = text?.replaceAll("the baseline", file.baseline);
@@ -320,7 +329,7 @@ const ScoreTable = ({ rows, columns, file, modelInfo, target }) => {
                   />
                 </span>
               </Table.Td>
-              {columns.map(({ key, digits, suffix = "", goodness }) =>
+              {columns.map(({ key, digits, suffix = "", colorBy }) =>
                 key === "parts" ? (
                   <Table.Td key={key}>
                     <WisParts row={row} />
@@ -331,7 +340,8 @@ const ScoreTable = ({ rows, columns, file, modelInfo, target }) => {
                     ta="right"
                     style={{
                       fontVariantNumeric: "tabular-nums",
-                      background: goodness && tint(goodness(row)),
+                      background:
+                        colorBy && gradients.get(key).color(colorBy(row)),
                     }}
                   >
                     {Number.isFinite(row[key])
@@ -434,6 +444,20 @@ const EvaluationView = ({ location }) => {
     [selection],
   );
 
+  // The table and the heatmap list the models that pass the filters; over time,
+  // the model selector has them
+  const [listOptions] = useModelListOptions();
+  const modelInfo = metadata?.model_info;
+  const listedRows = useMemo(
+    () =>
+      shown === "time" || !modelInfo
+        ? rows
+        : rows.filter(({ model }) =>
+            isModelListed(modelInfo[model], selectedTarget, listOptions),
+          ),
+    [rows, shown, modelInfo, selectedTarget, listOptions],
+  );
+
   // Targets without log scores only have the WIS
   const metrics = Object.keys(METRICS).filter(
     (key) =>
@@ -493,7 +517,7 @@ const EvaluationView = ({ location }) => {
       <Text size="sm" c="dimmed">
         No scores for this target
         {forecastSpan === "season" &&
-          " over the full season: switch to 4 weeks"}
+          " over the full season. Select 4 weeks instead"}
         .
       </Text>
     );
@@ -627,9 +651,7 @@ const EvaluationView = ({ location }) => {
             />
           </Control>
         )}
-        <Control
-          label={`Only models that submitted at least ${sliderValue}% of forecasts`}
-        >
+        <Control label={`Minimum submitted: ${sliderValue}% of forecasts`}>
           <Slider
             w={280}
             h={26}
@@ -644,19 +666,26 @@ const EvaluationView = ({ location }) => {
             thumbLabel="Minimum % of forecasts submitted"
           />
         </Control>
+        {shown !== "time" && modelInfo && (
+          <Control label="Models">
+            <Group gap="xs">
+              <ModelFilters />
+            </Group>
+          </Control>
+        )}
       </Group>
 
       <Text size="xs" c="dimmed" maw={820}>
-        Models skip some dates and places. Relative scores compare two models at
-        a time, only on the forecasts both made, then average over all pairs
-        (CDC&apos;s method). The other columns can cover easier or harder weeks
-        for some models.
+        Not all models forecast every date and location. Relative scores compare
+        each pair of models on the forecasts they both submitted, following
+        CDC&apos;s method. The other scores use all the forecasts a model
+        submitted.
         {isMetrocast && (
           <b>
             {" "}
             {forecastSpan === "4wk"
-              ? "Only the 4-week-ahead forecasts (horizons 0–3) are scored, for long-term models too."
-              : "Long-term models' weekly forecasts are scored on the weeks reported so far; their peak forecasts are not scored."}
+              ? "Only the 4-week-ahead target (horizons 0–3) is scored."
+              : "Weekly forecasts are scored at all horizons. Peak forecasts are not scored."}
           </b>
         )}
       </Text>
@@ -672,9 +701,8 @@ const EvaluationView = ({ location }) => {
       ) : (
         <>
           <Text size="sm" c="dimmed" aria-live="polite">
-            {rows.length} of {selection.modelCount} models, scored on{" "}
-            {selection.total.toLocaleString("en-US")} forecasts (date × horizon
-            × place).
+            {listedRows.length} of {selection.modelCount} models, scored on{" "}
+            {selection.total.toLocaleString("en-US")} forecasts.
           </Text>
           {shown !== "table" && (
             <Group gap="lg" align="flex-end">
@@ -700,14 +728,15 @@ const EvaluationView = ({ location }) => {
               )}
             </Group>
           )}
+          {shown === "table" && <GradientBar />}
           {shown === "table" && (
             <ScoreTable
-              rows={rows}
+              rows={listedRows}
               columns={COLUMNS.filter(
                 ({ logOnly }) => !logOnly || file.log_wis,
               )}
               file={file}
-              modelInfo={metadata?.model_info}
+              modelInfo={modelInfo}
               target={selectedTarget}
             />
           )}
@@ -723,7 +752,7 @@ const EvaluationView = ({ location }) => {
               selection={selection}
               metric={metric}
               by={by}
-              models={[...rows]
+              models={[...listedRows]
                 .sort(
                   (a, b) => (a[metric] || Infinity) - (b[metric] || Infinity),
                 )
@@ -731,32 +760,7 @@ const EvaluationView = ({ location }) => {
               placeNames={placeNames}
             />
           )}
-          {shown !== "time" && (
-            <div>
-              <Text size="xs" c="dimmed">
-                Colors:{" "}
-                {[
-                  ["better", 1],
-                  ["worse", -1],
-                ].map(([label, goodness]) => (
-                  <Box
-                    key={label}
-                    component="span"
-                    px={6}
-                    mr={4}
-                    style={{ background: tint(goodness), borderRadius: 3 }}
-                  >
-                    {label}
-                  </Box>
-                ))}
-                than {file.baseline}
-                {shown === "table"
-                  ? " for WIS and MAE; close to or far from the interval's level for coverage."
-                  : "; blank where a model has no forecast. Best models first."}
-              </Text>
-              {shown === "table" && <ModelInfoNote />}
-            </div>
-          )}
+          {shown === "table" && <ModelInfoNote />}
         </>
       )}
       <div>
@@ -769,7 +773,7 @@ const EvaluationView = ({ location }) => {
               update({ models: models.length ? models.join(",") : null })
             }
             activeModels={scoredModels}
-            modelInfo={metadata?.model_info}
+            modelInfo={modelInfo}
             target={selectedTarget}
             scoreRows={rows}
             keyboardShortcut

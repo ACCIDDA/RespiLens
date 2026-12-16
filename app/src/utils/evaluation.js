@@ -3,39 +3,53 @@
  * scripts/evaluation_scores.py) per model, over any dates, horizons and places.
  */
 
-// The scores that can be charted. `scores`: the file's list they come from;
-// `ratio`: the key of their ratio to the baseline's, which colors them
+// The scores that can be charted. `scores`: the file's list they come from
 export const METRICS = {
   logRelativeWis: {
     label: "Rel. log WIS",
     scores: "log_wis",
     relative: true,
-    ratio: "logRelativeWis",
   },
   logWis: {
     label: "Log WIS",
     scores: "log_wis",
     relative: false,
-    ratio: "logWisToBaseline",
   },
   relativeWis: {
     label: "Rel. WIS",
     scores: "wis",
     relative: true,
-    ratio: "relativeWis",
   },
-  wis: { label: "WIS", scores: "wis", relative: false, ratio: "wisToBaseline" },
+  wis: { label: "WIS", scores: "wis", relative: false },
 };
 
-// How good a score is, from 1 (good) through 0 (neutral) to -1 (bad)
-export const clamp = (value) => Math.max(-1, Math.min(1, value));
-// A third of the baseline's error is fully good, triple is fully bad
-export const versusBaseline = (ratio) => clamp(-Math.log(ratio) / Math.log(3));
-// Green for good, magenta for bad: distinct with red-green color blindness
-export const tint = (goodness) => {
-  if (!Number.isFinite(goodness)) return undefined;
-  const color = goodness > 0 ? "47, 158, 68" : "192, 38, 168";
-  return `rgba(${color}, ${(Math.abs(goodness) * 0.45).toFixed(3)})`;
+// Green for the best score (position 0), magenta for the worst (1), pale between:
+// distinct with red-green color blindness
+const getColor = (position) =>
+  `rgba(${position < 0.5 ? "47, 158, 68" : "192, 38, 168"}, ${0.05 + 1.1 * Math.abs(position - 0.5)})`;
+export const SCORE_COLORS = [
+  getColor(0),
+  "rgba(128, 128, 128, 0.1)",
+  getColor(1),
+];
+
+/**
+ * Colors scores by their place between the lowest and the highest of them.
+ * @param {number[]} values - Lower is better
+ * @returns {{min: number, max: number, color: (value: number) => string|undefined}}
+ */
+export const getGradient = (values) => {
+  const finite = values.filter(Number.isFinite);
+  const min = Math.min(...finite);
+  const max = Math.max(...finite);
+  return {
+    min,
+    max,
+    color: (value) =>
+      Number.isFinite(value)
+        ? getColor(max > min ? (value - min) / (max - min) : 0)
+        : undefined,
+  };
 };
 
 // Only admissions are also scored on the log scale
@@ -158,16 +172,12 @@ const getRelative = ({ file, offsets, compared, baseline }, key, cells) => {
 
 /** One row of scores per included model. */
 export const evaluateModels = (selection) => {
-  const { file, cells, total, submitted, offsets, included, baseline } =
-    selection;
+  const { file, cells, total, submitted, offsets, included } = selection;
   const relativeWis = getRelative(selection, "wis", cells);
   const logRelativeWis = getRelative(selection, "log_wis", cells);
 
   return included.map((m, index) => {
     const sums = { wis: 0, log_wis: 0, ae: 0 };
-    // On the forecasts the baseline made too: this model's scores, and its
-    const own = { wis: 0, log_wis: 0, ae: 0 };
-    const reference = { wis: 0, log_wis: 0, ae: 0 };
     let count = 0;
     let over = 0;
     let under = 0;
@@ -176,16 +186,9 @@ export const evaluateModels = (selection) => {
     for (const cell of cells) {
       const at = offsets[m] + cell;
       if (file.wis[at] === null) continue;
-      const baselineAt = offsets[baseline] + cell;
-      const isShared = baseline >= 0 && file.wis[baselineAt] !== null;
       count += 1;
       for (const key of Object.keys(sums)) {
-        if (!file[key]) continue;
-        sums[key] += file[key][at];
-        if (isShared) {
-          own[key] += file[key][at];
-          reference[key] += file[key][baselineAt];
-        }
+        if (file[key]) sums[key] += file[key][at];
       }
       over += Math.max(file.bias[at], 0);
       under += Math.max(-file.bias[at], 0);
@@ -203,9 +206,6 @@ export const evaluateModels = (selection) => {
       over: over / count,
       under: under / count,
       spread: (sums.wis - over - under) / count,
-      wisToBaseline: own.wis / reference.wis,
-      logWisToBaseline: own.log_wis / reference.log_wis,
-      maeToBaseline: own.ae / reference.ae,
       coverage50: (100 * in50) / count,
       coverage95: (100 * in95) / count,
       submitted: submitted[m],

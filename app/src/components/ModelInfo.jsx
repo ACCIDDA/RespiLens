@@ -14,9 +14,7 @@ import { isEnsembleEligible } from "../utils/modelInfo";
 const isLink = (url) => /^https?:\/\//.test(url || "");
 
 const ensembleLabel = (info) =>
-  info.hub_ensemble
-    ? "Ensemble of models submitted to the hub"
-    : "Ensemble of several models";
+  info.hub_ensemble ? "Hub ensemble" : "Ensemble model";
 
 // Beside a model's name: marks ensembles, and opens what the model's team
 // says about it. Renders nothing for models without metadata.
@@ -116,9 +114,9 @@ const ModelInfo = ({ model, info, target = null }) => {
 // What the grey names and the icon mean, under a list of models
 export const ModelInfoNote = () => (
   <Text size="xs" c="dimmed">
-    <i>Grey italics</i>: models their team keeps out of the hub&apos;s ensemble.{" "}
-    <IconStack2 size={13} style={{ verticalAlign: "text-bottom" }} /> marks
-    ensembles of several models (blue: built from the hub&apos;s submissions).
+    <i>Italics</i>: not included in the hub ensemble.{" "}
+    <IconStack2 size={13} style={{ verticalAlign: "text-bottom" }} /> Ensemble
+    model (blue: hub ensemble).
   </Text>
 );
 

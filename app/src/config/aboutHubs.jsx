@@ -461,30 +461,26 @@ export const ABOUT_HUBS = {
 const ABOUT_EVALUATION = (
   <>
     <p>
-      How close each model's weekly forecasts came to the values reported later.
-      The method is that of CDC's{" "}
+      Forecasts are scored against reported data with the weighted interval
+      score (WIS), following CDC's{" "}
       <a
         href="https://www.cdc.gov/flu-forecasting/evaluation/2025-2026-report.html"
         target="_blank"
         rel="noopener noreferrer"
       >
-        FluSight evaluations
+        FluSight evaluation
       </a>
-      : forecasts are grouped by the date they were made, every submitted
-      quantile is scored, and averages over all states include DC and Puerto
-      Rico but not the national forecast. CDC ranks models by their relative WIS
-      on the log of admissions. Iowa's flu ED visits are left out in 2026–27, as
-      in CDC's report.
+      . Averages over all states include DC and Puerto Rico and exclude the
+      national forecast. Iowa flu ED visits are excluded in 2026–27, as in CDC's
+      report.
     </p>
     <p>
-      MetroCast models send samples since 2026–27: their quantiles are scored.
-      Models that forecast the full season are scored on the weeks reported so
-      far, relative to the hub's long-term ensemble since no baseline goes past
-      4 weeks.
+      For MetroCast, samples submitted since 2026–27 are converted to quantiles
+      before scoring. Full-season forecasts are scored relative to the hub's
+      long-term ensemble, because the baseline only covers 4 weeks.
     </p>
     <p>
-      Scores use the latest reported values, so they can change when past weeks
-      are revised, and differ slightly from published tables.
+      Scores use the latest reported data and can change when data are revised.
     </p>
   </>
 );
