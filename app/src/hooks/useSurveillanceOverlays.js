@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { NSSP_COLUMN_LABELS } from "../config/datasets";
 import { MODEL_COLORS } from "../theme/mantine";
@@ -163,6 +163,12 @@ export function useSurveillanceSeries(viewType, target, metadata, selectedIds) {
 }
 
 export function useSurveillanceOverlays(viewType, target, metadata) {
+  // Location changes can remount the entire chart, including its picker.
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    setExpanded(false);
+  }, [viewType]);
+
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedIds = useMemo(
     () => searchParams.getAll(SURVEILLANCE_PARAM),
@@ -187,7 +193,7 @@ export function useSurveillanceOverlays(viewType, target, metadata) {
     );
   }
 
-  return { ...series, available: Boolean(unit), toggle };
+  return { ...series, available: Boolean(unit), toggle, expanded, setExpanded };
 }
 
 export function useSurveillancePicker({ unit, localLocation }, active) {

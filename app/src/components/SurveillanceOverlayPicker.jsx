@@ -32,7 +32,7 @@ export default function SurveillanceOverlayPicker({
   overlay,
   defaultPathogen,
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const { expanded, setExpanded } = overlay;
   const picker = useSurveillancePicker(overlay, expanded);
   const [search, setSearch] = useState("");
   const [pathogen, setPathogen] = useState(defaultPathogen);
