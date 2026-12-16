@@ -1,7 +1,6 @@
 import { AppShell, Burger, Group, Overlay } from "@mantine/core";
-import { useDisclosure, useMediaQuery, useReducedMotion } from "@mantine/hooks";
+import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { useLocation } from "react-router-dom";
-import Snowfall from "react-snowfall";
 import SidebarNav, { BrandLink } from "./SidebarNav";
 import ChristmasLights from "./ChristmasLights";
 import { isForecastPathname } from "../../utils/forecastRoutes";
@@ -14,7 +13,6 @@ const UnifiedAppShell = ({ children }) => {
   const [mobileOpened, { toggle: toggleMobile, close: closeMobile }] =
     useDisclosure();
   // Mantine's "sm" breakpoint (48em): below it the sidebar becomes a drawer
-  const reducedMotion = useReducedMotion(true);
   const isMobile = useMediaQuery("(max-width: 48em)");
   // About carries the full acknowledgment instead
   const { pathname } = useLocation();
@@ -30,21 +28,6 @@ const UnifiedAppShell = ({ children }) => {
       }}
       padding={0}
     >
-      {!reducedMotion && (
-        <Snowfall
-          color="#dee4fd"
-          snowflakeCount={isMobile ? 50 : 150}
-          radius={[0.9, 2.5]}
-          style={{
-            position: "fixed",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            zIndex: 90,
-            pointerEvents: "none",
-          }}
-        />
-      )}
       <AppShell.Header
         px="md"
         withBorder={false}
