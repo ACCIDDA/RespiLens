@@ -111,6 +111,7 @@
   "Metaculus-cp": { "color": "#ad1f77" },
   "MetroCast-ensemble": { "color": "#3f51b5", "marker": "square" },
   "Miutrix-Draft_01": { "color": "#bcbd22", "marker": "square" },
+  "Miutrix-GBQR_ED": { "color": "#a68a64", "dashed": true },
   "NAU-ABERT": { "color": "#5b2a86", "dashed": true },
   "NAU-Copycat": { "color": "#8c564b" },
   "NAU-FourCAT": { "color": "#f26d5b" },
@@ -204,5 +205,6 @@
   "fjordhest-ensemble": { "color": "#bcbd22" },
   "fonz-wardweather": { "color": "#0b6e4f" },
   "influcast-peak_gbm": { "color": "#b35900", "marker": "square", "dashed": true },
+  "nkrishna-weekly": { "color": "#e377c2", "marker": "diamond" },
   "reasonspire-lagQR": { "color": "#ad1f77", "marker": "diamond" }
 }
