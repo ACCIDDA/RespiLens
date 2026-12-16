@@ -749,6 +749,7 @@ const MetroCastView = ({
   windowSize,
   getDefaultRange,
   selectedTarget,
+  surveillancePicker,
   surveillanceTraces,
   selectedSurveillance = NO_OVERLAYS,
 }) => {
@@ -756,8 +757,8 @@ const MetroCastView = ({
   const nsspIds = useMemo(
     () =>
       selectedSurveillance
-        .filter(({ source }) => source === "NSSP")
-        .map(({ id }) => id),
+        .filter(({ source, local }) => source === "NSSP" && local)
+        .map(({ seriesId }) => seriesId),
     [selectedSurveillance],
   );
   const {
@@ -911,6 +912,7 @@ const MetroCastView = ({
       />
       <Stack gap={2}>
         <ChartCaption forecastNote />
+        {surveillancePicker}
         <ModelSelector
           models={models}
           selectedModels={selectedModels}

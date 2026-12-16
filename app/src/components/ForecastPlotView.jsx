@@ -62,6 +62,7 @@ const ForecastPlotView = ({
   requireTarget = true,
   activeModels: activeModelsOverride = null,
   extraTraces = null,
+  surveillancePicker,
   surveillanceTraces = NO_OVERLAYS,
   plotOverlay = null,
   layoutOverrides = null,
@@ -457,6 +458,7 @@ const ForecastPlotView = ({
       </div>
       <Stack gap={2}>
         <ChartCaption forecastNote />
+        {surveillancePicker}
         <ModelSelector
           models={models}
           selectedModels={selectedModels}

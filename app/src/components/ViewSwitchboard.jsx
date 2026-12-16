@@ -24,6 +24,7 @@ const ViewSwitchboard = ({
   setSelectedModels,
   windowSize,
   selectedTarget,
+  surveillancePicker,
   surveillanceTraces,
   selectedSurveillance,
   peaks,
@@ -133,6 +134,7 @@ const ViewSwitchboard = ({
             windowSize={windowSize}
             getDefaultRange={getDefaultRange}
             selectedTarget={selectedTarget}
+            surveillancePicker={surveillancePicker}
             surveillanceTraces={surveillanceTraces}
             peaks={peaks}
             availablePeakDates={availablePeakDates}
@@ -154,6 +156,7 @@ const ViewSwitchboard = ({
             windowSize={windowSize}
             getDefaultRange={getDefaultRange}
             selectedTarget={selectedTarget}
+            surveillancePicker={surveillancePicker}
             surveillanceTraces={surveillanceTraces}
           />
         );
@@ -171,6 +174,7 @@ const ViewSwitchboard = ({
             windowSize={windowSize}
             getDefaultRange={getDefaultRange}
             selectedTarget={selectedTarget}
+            surveillancePicker={surveillancePicker}
             surveillanceTraces={surveillanceTraces}
           />
         );
@@ -196,6 +200,7 @@ const ViewSwitchboard = ({
             windowSize={windowSize}
             getDefaultRange={getDefaultRange}
             selectedTarget={selectedTarget}
+            surveillancePicker={surveillancePicker}
             surveillanceTraces={surveillanceTraces}
           />
         );

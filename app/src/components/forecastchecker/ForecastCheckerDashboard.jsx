@@ -2324,7 +2324,7 @@ const MyRespiVisualizationPanel = ({
       </div>
 
       <ModelSelector
-        title={comparisonEnabled ? "User submitted models" : "Models"}
+        title={comparisonEnabled ? "Add user-submitted models" : undefined}
         models={models}
         selectedModels={selectedModels}
         setSelectedModels={setSelectedModels}
@@ -2334,7 +2334,7 @@ const MyRespiVisualizationPanel = ({
 
       {compareWithSubmittingModels && (
         <ModelSelector
-          title="Hub models"
+          title="Add hub models"
           keyboardShortcut="M"
           models={submittedModels}
           selectedModels={selectedSubmittedModels}
