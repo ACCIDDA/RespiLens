@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Center,
+  Checkbox,
   Group,
   Loader,
   ScrollArea,
@@ -245,7 +246,8 @@ const ScoreTable = ({
   rows,
   columns,
   isRank,
-  highlighted,
+  selectedModels,
+  setSelectedModels,
   file,
   modelInfo,
   target,
@@ -379,35 +381,54 @@ const ScoreTable = ({
               <Table.Td
                 style={{
                   whiteSpace: "nowrap",
-                  ...(highlighted.includes(row.model) && {
+                  ...(selectedModels.includes(row.model) && {
                     background: "var(--mantine-color-blue-1)",
                     boxShadow: "inset 3px 0 var(--mantine-color-blue-6)",
                   }),
                 }}
               >
-                <Box
-                  component="span"
-                  mr={8}
-                  style={{
-                    display: "inline-block",
-                    width: 9,
-                    height: 9,
-                    borderRadius: "50%",
-                    background: getModelColor(row.model),
-                  }}
-                />
-                <Text
-                  span
-                  inherit
-                  mr={4}
-                  {...(row.model !== file.baseline &&
-                    !isEnsembleEligible(modelInfo?.[row.model], target) && {
-                      c: "dimmed",
-                      fs: "italic",
-                    })}
-                >
-                  {row.model}
-                </Text>
+                <label style={{ cursor: "pointer" }}>
+                  <Checkbox
+                    size="xs"
+                    mr={8}
+                    display="inline-block"
+                    style={{ verticalAlign: "middle" }}
+                    aria-label={`Select ${row.model}`}
+                    checked={selectedModels.includes(row.model)}
+                    onChange={(event) =>
+                      setSelectedModels(
+                        event.currentTarget.checked
+                          ? [...selectedModels, row.model]
+                          : selectedModels.filter(
+                              (model) => model !== row.model,
+                            ),
+                      )
+                    }
+                  />
+                  <Box
+                    component="span"
+                    mr={8}
+                    style={{
+                      display: "inline-block",
+                      width: 9,
+                      height: 9,
+                      borderRadius: "50%",
+                      background: getModelColor(row.model),
+                    }}
+                  />
+                  <Text
+                    span
+                    inherit
+                    mr={4}
+                    {...(row.model !== file.baseline &&
+                      !isEnsembleEligible(modelInfo?.[row.model], target) && {
+                        c: "dimmed",
+                        fs: "italic",
+                      })}
+                  >
+                    {row.model}
+                  </Text>
+                </label>
                 <span
                   style={{ display: "inline-flex", verticalAlign: "middle" }}
                 >
@@ -471,8 +492,8 @@ const EvaluationView = ({ location }) => {
     currentDataset,
     metadata,
     metrocastSpan,
-    selectedModels,
     selectedTarget,
+    setSelectedModels,
   } = useView();
   const {
     shown,
@@ -480,7 +501,13 @@ const EvaluationView = ({ location }) => {
     getSetting: get,
     updateSettings: update,
     isEveryPlace,
+    selectedModels: selectedList,
   } = useEvaluation();
+  const selectedKey = selectedList.join(",");
+  const selectedModels = useMemo(
+    () => selectedKey.split(",").filter(Boolean),
+    [selectedKey],
+  );
   const isMetrocast = currentDataset.shortName === "metrocast";
   const folder = currentDataset.dataPath;
 
@@ -573,6 +600,7 @@ const EvaluationView = ({ location }) => {
   const metric = metrics.includes(get("metric")) ? get("metric") : metrics[0];
   const isCumulative = get("cumulative") === "1";
   const isRank = get("rank") === "1";
+  const isOutlined = get("outline") !== "0";
   const groupings = [
     ...(place ? [] : [{ value: "place", label: "Place" }]),
     { value: "date", label: "Forecast date" },
@@ -588,26 +616,16 @@ const EvaluationView = ({ location }) => {
     ? get("values") === "1"
     : by === "horizon" || (by === "date" && datesPicked.length <= 12);
 
-  // The models plotted: those of the forecast chart, and the baseline, until
-  // others are picked here
-  const pickedModels = get("models")?.split(",");
-  // Those selected in the forecast chart, or picked over time
-  const highlightedModels = pickedModels || selectedModels;
-  const plottedModels = useMemo(() => {
-    if (!file) return [];
-    if (pickedModels)
-      return pickedModels.filter((model) => file.models.includes(model));
-    const fromChart = selectedModels.filter((model) =>
-      file.models.includes(model),
-    );
-    return [
-      ...new Set([
-        file.baseline,
-        ...(fromChart.length ? fromChart : [file.ensemble]),
-      ]),
-    ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file, get("models"), selectedModels]);
+  // Over time, the baseline is always there to compare with
+  const plottedModels = useMemo(
+    () =>
+      file
+        ? [...new Set([file.baseline, ...selectedModels])].filter((model) =>
+            file.models.includes(model),
+          )
+        : [],
+    [file, selectedModels],
+  );
   const scoredModels = useMemo(
     () => new Set(rows.map(({ model }) => model)),
     [rows],
@@ -853,7 +871,9 @@ const EvaluationView = ({ location }) => {
           {forecastSpan === "4wk"
             ? "RespiLens evaluation scores 4-week-ahead forecasts, on horizons 0 to 3."
             : "RespiLens evaluation scores full-season weekly forecasts at all horizons. Peak forecasts are not scored."}
-        </b>
+        </b>{" "}
+        Selected models are highlighted in the heatmap and plotted over time,
+        and the selection is carried to and from the forecast view.
       </Text>
 
       {!selection ? (
@@ -909,10 +929,20 @@ const EvaluationView = ({ location }) => {
                 </Control>
               )}
               <Box pb={6}>
-                {shown === "heatmap"
-                  ? toggle("Show values", "values", hasValues, "0")
-                  : // Totals depend on when a model started
-                    !isTotal && toggle("Show rank", "rank", isRank)}
+                {shown === "heatmap" ? (
+                  <Group gap="lg">
+                    {toggle("Show values", "values", hasValues, "0")}
+                    {toggle(
+                      "Outline selected models",
+                      "outline",
+                      isOutlined,
+                      "0",
+                    )}
+                  </Group>
+                ) : (
+                  // Totals depend on when a model started
+                  !isTotal && toggle("Show rank", "rank", isRank)
+                )}
               </Box>
               <Button
                 size="xs"
@@ -941,7 +971,8 @@ const EvaluationView = ({ location }) => {
                 ({ logOnly }) => !logOnly || file.log_wis,
               )}
               isRank={isRank}
-              highlighted={highlightedModels}
+              selectedModels={selectedModels}
+              setSelectedModels={setSelectedModels}
               file={file}
               modelInfo={modelInfo}
               target={selectedTarget}
@@ -964,7 +995,7 @@ const EvaluationView = ({ location }) => {
                   metric={metric}
                   by={by}
                   hasValues={hasValues}
-                  highlighted={highlightedModels}
+                  highlighted={isOutlined ? selectedModels : []}
                   models={[...listedRows]
                     .sort(
                       (a, b) =>
@@ -984,10 +1015,8 @@ const EvaluationView = ({ location }) => {
         {shown === "time" && selection?.total > 0 && (
           <ModelSelector
             models={file.models}
-            selectedModels={plottedModels}
-            setSelectedModels={(models) =>
-              update({ models: models.length ? models.join(",") : null })
-            }
+            selectedModels={selectedModels}
+            setSelectedModels={setSelectedModels}
             activeModels={scoredModels}
             modelInfo={modelInfo}
             target={selectedTarget}

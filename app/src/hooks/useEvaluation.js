@@ -19,7 +19,7 @@ const SHOWN = ["table", "time", "heatmap"];
  * What it shows (eval) and its settings (eval_*) are in the address too, so links keep them.
  */
 export const useEvaluation = () => {
-  const { viewType } = useView();
+  const { viewType, currentDataset, selectedModels } = useView();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -31,6 +31,11 @@ export const useEvaluation = () => {
     isEvaluation,
     // What is on screen: "table", "time" or "heatmap"
     shown: SHOWN.includes(params.get("eval")) ? params.get("eval") : "table",
+    // The forecast chart's selection. The address also keeps those without a
+    // forecast there (e.g. no national one), which may be scored
+    selectedModels:
+      params.get(`${currentDataset?.prefix}_models`)?.split(",") ||
+      selectedModels,
     getSetting: (key) => params.get(`eval_${key}`),
     // MetroCast has no national page: its scores start with every place
     isEveryPlace:
