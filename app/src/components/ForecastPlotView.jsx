@@ -22,7 +22,6 @@ import useForecastDateDrag from "../hooks/useForecastDateDrag";
 import { getScaleYAxis, normalizeChartScale } from "../utils/scaleUtils";
 import { useView } from "../hooks/useView";
 import { useChartReset } from "../hooks/useChartReset";
-import { getOfficialModels } from "../utils/forecastleScoring";
 import {
   extendSliderRangeForHistoricalSeasons,
   getEarliestGroundTruthSeasonStartDate,
@@ -39,13 +38,6 @@ import {
 } from "../utils/surveillanceOverlays";
 
 const NO_OVERLAYS = [];
-
-const FORECAST_DATASET_KEYS_BY_VIEW = {
-  fludetailed: "flusight",
-  flu_forecasts: "flusight",
-  rsv_forecasts: "rsv",
-  covid_forecasts: "covid19",
-};
 
 const ForecastPlotView = ({
   data,
@@ -94,8 +86,6 @@ const ForecastPlotView = ({
   const show50 = intervalVisibility?.ci50 ?? true;
   const show80 = intervalVisibility?.ci80 ?? true;
   const show95 = intervalVisibility?.ci95 ?? true;
-  const baselineModelName =
-    getOfficialModels(FORECAST_DATASET_KEYS_BY_VIEW[viewType]).baseline || null;
   const normalizedChartScale = normalizeChartScale(chartScale);
 
   const {
@@ -141,7 +131,6 @@ const ForecastPlotView = ({
     showOtherGroundTruthSeasons,
     viewType,
     transformY,
-    baselineModelName,
     groundTruthHoverFormatter: transformY
       ? (value) =>
           groundTruthValueFormat.includes(":.2f")
