@@ -186,7 +186,7 @@ const ModelSelector = ({
     Boolean(modelInfo && (options.kind !== "all" || options.hub !== "all"));
   const isMatch = (model) =>
     model.toLowerCase().includes(query) &&
-    (!modelInfo || isModelListed(modelInfo[model], target, options));
+    (!modelInfo || isModelListed(model, modelInfo[model], target, options));
   // Best score first; models without one keep their order, after the others
   const getScore = (model) => scores.get(model)?.[metric] ?? Infinity;
   const visibleModels = pool
@@ -462,7 +462,11 @@ const ModelSelector = ({
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                         cursor: active ? "pointer" : "not-allowed",
-                        ...(!isEnsembleEligible(modelInfo?.[model], target) && {
+                        ...(!isEnsembleEligible(
+                          model,
+                          modelInfo?.[model],
+                          target,
+                        ) && {
                           color: "var(--mantine-color-dimmed)",
                           fontStyle: "italic",
                         }),

@@ -428,7 +428,11 @@ const ScoreTable = ({
                     inherit
                     mr={4}
                     {...(row.model !== file.baseline &&
-                      !isEnsembleEligible(modelInfo?.[row.model], target) && {
+                      !isEnsembleEligible(
+                        row.model,
+                        modelInfo?.[row.model],
+                        target,
+                      ) && {
                         c: "dimmed",
                         fs: "italic",
                       })}
@@ -630,7 +634,7 @@ const EvaluationView = ({ location }) => {
       shown === "time" || !modelInfo
         ? rows
         : rows.filter(({ model }) =>
-            isModelListed(modelInfo[model], selectedTarget, listOptions),
+            isModelListed(model, modelInfo[model], selectedTarget, listOptions),
           ),
     [rows, shown, modelInfo, selectedTarget, listOptions],
   );

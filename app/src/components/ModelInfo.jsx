@@ -9,12 +9,16 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { IconInfoCircle, IconStack2 } from "@tabler/icons-react";
-import { isEnsembleEligible } from "../utils/modelInfo";
+import { isEnsembleEligible, isOfficialEnsemble } from "../utils/modelInfo";
 
 const isLink = (url) => /^https?:\/\//.test(url || "");
 
-const ensembleLabel = (info) =>
-  info.hub_ensemble ? "Hub ensemble" : "Ensemble model";
+const ensembleLabel = (model, info) =>
+  isOfficialEnsemble(model)
+    ? "Hub ensemble"
+    : info.hub_ensemble
+      ? "Ensemble of hub models"
+      : "Ensemble model";
 
 // Beside a model's name: marks ensembles, and opens what the model's team
 // says about it. Renders nothing for models without metadata.
@@ -25,16 +29,16 @@ const ModelInfo = ({ model, info, target = null }) => {
   return (
     <Group component="span" gap={3} wrap="nowrap" style={{ flexShrink: 0 }}>
       {isEnsemble && (
-        <Tooltip label={ensembleLabel(info)} openDelay={200}>
+        <Tooltip label={ensembleLabel(model, info)} openDelay={200}>
           <IconStack2
             size={14}
             color={
-              info.hub_ensemble
+              isOfficialEnsemble(model)
                 ? "var(--mantine-primary-color-filled)"
                 : "var(--mantine-color-dimmed)"
             }
             role="img"
-            aria-label={ensembleLabel(info)}
+            aria-label={ensembleLabel(model, info)}
           />
         </Tooltip>
       )}
@@ -58,21 +62,23 @@ const ModelInfo = ({ model, info, target = null }) => {
               </Text>
             </div>
             <Group gap={4}>
-              {!info.hub_ensemble && (
+              {!isOfficialEnsemble(model) && (
                 <Badge
                   size="xs"
                   variant="light"
-                  color={isEnsembleEligible(info, target) ? "green" : "gray"}
+                  color={
+                    isEnsembleEligible(model, info, target) ? "green" : "gray"
+                  }
                   tt="none"
                 >
-                  {isEnsembleEligible(info, target)
+                  {isEnsembleEligible(model, info, target)
                     ? "Eligible for the hub ensemble"
                     : `Not in the hub ensemble${info.designated ? " for this target" : ""}`}
                 </Badge>
               )}
               {isEnsemble && (
                 <Badge size="xs" variant="light" tt="none">
-                  {ensembleLabel(info)}
+                  {ensembleLabel(model, info)}
                 </Badge>
               )}
             </Group>
