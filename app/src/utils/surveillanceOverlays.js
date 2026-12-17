@@ -49,18 +49,14 @@ export function getSurveillanceOptions(sources, unit, nsspLabels) {
     .flatMap(({ source, location, geography, series }) =>
       Object.keys(series || {}).flatMap((column) => {
         if (/\bcumulative\b/i.test(column)) return [];
-        if (
-          source === "NHSN" &&
-          /^(number|percent) hospitals reporting\b/i.test(column.trim())
-        )
-          return [];
         // An absolute change in a percent is measured in percentage points.
         if (/^absolute change in the percent\b/i.test(column)) return [];
         const sourceUnit = getSeriesUnit(column);
         const values = series[column];
         if (
           !sourceUnit ||
-          getComparableUnit(sourceUnit) !== getComparableUnit(unit) ||
+          (unit !== "mean" &&
+            getComparableUnit(sourceUnit) !== getComparableUnit(unit)) ||
           !Array.isArray(values) ||
           !values.some(
             (value, index) =>
@@ -104,6 +100,8 @@ const measureGroups = [
   ["ICU bed capacity", /ICU beds$/i],
   ["ICU bed occupancy", /ICU beds occupied/i],
   ["Emergency department visits", /ED visits/i],
+  ["Hospitals reporting (count)", /^number hospitals reporting/i],
+  ["Hospitals reporting (%)", /^percent hospitals reporting/i],
   ["Other measures", /.*/],
 ];
 
@@ -125,7 +123,15 @@ export function groupSurveillanceMeasures(options, pathogen, query = "") {
   const search = query.trim().toLowerCase();
   for (const option of options) {
     if (option.pathogen !== pathogen) continue;
-    const group = groups.find(({ pattern }) => pattern.test(option.label));
+    // Reporting labels also contain the name of a clinical measure.
+    const reporting = /^(number|percent) hospitals reporting/i.test(
+      option.label,
+    );
+    const group = groups.find(
+      ({ title, pattern }) =>
+        (!reporting || title.startsWith("Hospitals reporting")) &&
+        pattern.test(option.label),
+    );
     if (`${group.title} ${option.label}`.toLowerCase().includes(search)) {
       group.items.push(option);
     }
@@ -139,6 +145,7 @@ export function groupSurveillanceMeasures(options, pathogen, query = "") {
 }
 
 export function makeSurveillanceTrace(option, unit, color) {
+  if (unit === "mean") unit = option.sourceUnit;
   const y = option.values.map((value) =>
     convertSeriesValue(value, option.sourceUnit, unit),
   );
@@ -165,6 +172,97 @@ export function makeSurveillanceTrace(option, unit, color) {
     hovertemplate:
       "%{fullData.name}<br>Week ending %{x|%b %d, %Y}<br>%{customdata}<extra></extra>",
   };
+}
+
+// Use the overlap of observed date ranges, independent of zoom or forecast
+// horizon. As in Chromantis, fall back to the full series for empty windows.
+export function divideByMean(groundTruth, target, traces) {
+  const series = [
+    { x: groundTruth?.dates ?? [], y: groundTruth?.[target] ?? [] },
+    ...traces,
+  ];
+  const points = series.map(({ x, y }) =>
+    y.flatMap((value, index) =>
+      Number.isFinite(value) && x[index] ? [[x[index], value]] : [],
+    ),
+  );
+  let start = "";
+  let end = "9999";
+  for (const values of points) {
+    if (!values.length) continue;
+    if (values[0][0] > start) start = values[0][0];
+    if (values.at(-1)[0] < end) end = values.at(-1)[0];
+  }
+  const commonWindow = start && start <= end ? [start, end] : null;
+  const [divisor, ...means] = points.map((values) => {
+    const common = values.filter(([date]) => date >= start && date <= end);
+    const sample = common.length ? common : values;
+    if (!sample.length) return 1;
+    const mean =
+      sample.reduce((sum, [, value]) => sum + value, 0) / sample.length;
+    return mean > 0 ? mean : 1;
+  });
+  return {
+    divisor,
+    commonWindow,
+    meanTitle: commonWindow
+      ? `Value ÷ mean over ${start} – ${end}`
+      : "Value ÷ series mean",
+    overlays: traces.map((trace, index) => ({
+      ...trace,
+      y: trace.y.map((value) =>
+        Number.isFinite(value) ? value / means[index] : null,
+      ),
+    })),
+  };
+}
+
+// Fit observations to the visible part of the common window. Forecasts
+// (including intervals and samples) must still fit beyond the last report.
+export function forecastYRange(
+  traces,
+  range,
+  paddingPercent,
+  commonWindow,
+  observed,
+  overlays,
+) {
+  if (!range) return null;
+  const [start, end] = range.map((date) => new Date(date).getTime());
+  const history = new Set([observed, ...overlays]);
+  let low = Infinity,
+    high = -Infinity;
+  let sharedLow = Infinity,
+    sharedHigh = -Infinity;
+  let hasSharedObservation = false;
+  for (const trace of traces) {
+    if (!trace.x || !trace.y) continue;
+    const historical = history.has(trace);
+    trace.x.forEach((date, index) => {
+      const value = trace.y[index];
+      if (!Number.isFinite(value)) return;
+      const time = new Date(date).getTime();
+      if (!(time >= start && time <= end)) return;
+      low = Math.min(low, value);
+      high = Math.max(high, value);
+      if (!commonWindow) return;
+      if (historical) {
+        if (date < commonWindow[0] || date > commonWindow[1]) return;
+        hasSharedObservation = true;
+      }
+      sharedLow = Math.min(sharedLow, value);
+      sharedHigh = Math.max(sharedHigh, value);
+    });
+  }
+  if (low === Infinity) return null;
+  if (hasSharedObservation) {
+    low = Math.min(0, sharedLow);
+    high = sharedHigh;
+  }
+  const padding =
+    (Math.max(Math.abs(low), Math.abs(high)) * paddingPercent) / 100;
+  const lower = low < 0 ? low - padding : Math.max(0, low - padding);
+  return lower === high + padding ? null : [lower, high + padding];
 }
 
 export function extendSurveillanceXRange(range, overlays) {
