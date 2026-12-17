@@ -52,6 +52,7 @@ const LocationPicker = () => {
     } else if (hasEveryPlace) {
       const next = new URLSearchParams(params);
       next.set("eval_place", "one");
+      next.delete("eval_target");
       handleLocationSelect(value, null, next);
     } else {
       handleLocationSelect(value);

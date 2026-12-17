@@ -214,6 +214,10 @@ const EVALUATION_PATTERN =
 export const isEvaluationPathname = (pathname = "") =>
   EVALUATION_PATTERN.test(pathname);
 
+/** MetroCast's map, or its evaluation over every place: no location in the address. */
+export const isMetrocastRoot = (pathname = "") =>
+  /^\/forecasts\/flu-metrocast(\/evaluation)?\/?$/.test(pathname);
+
 /** The same page's address with its evaluation, or without. */
 export const setEvaluationInPathname = (pathname, isEvaluation) => {
   const forecastPath = pathname.replace(EVALUATION_PATTERN, "$1");
@@ -264,7 +268,11 @@ export const buildForecastPath = (viewType, location) => {
     segments.push(config.variant);
   }
 
-  if (location && location !== defaultLocation) {
+  // MetroCast without a location is its map
+  if (
+    location &&
+    (location !== defaultLocation || viewType === "metrocast_forecasts")
+  ) {
     const serializedLocation =
       viewType === "metrocast_forecasts"
         ? serializeMetrocastLocationForPath(location)

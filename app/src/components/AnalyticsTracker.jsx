@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { trackPageView } from "../utils/analytics";
 import {
   isForecastPathname,
+  isMetrocastRoot,
   parseForecastUrlState,
 } from "../utils/forecastRoutes";
 
@@ -45,7 +46,7 @@ const AnalyticsTracker = () => {
       if (isForecastPathname(pathname)) {
         const { viewType, location } = parseForecastUrlState(pathname);
         params.view_type = viewType;
-        params.forecast_location = location;
+        params.forecast_location = isMetrocastRoot(pathname) ? "all" : location;
       }
 
       trackPageView(params);

@@ -1,6 +1,8 @@
 import { INTERVAL_KEYS } from "../config/forecastIntervals";
 import { useContext } from "react";
+import { Link } from "react-router-dom";
 import {
+  Anchor,
   Group,
   Stack,
   Title,
@@ -19,6 +21,7 @@ import {
 } from "@tabler/icons-react";
 import { useView } from "../hooks/useView";
 import { useEvaluation } from "../hooks/useEvaluation";
+import { buildForecastPath } from "../utils/forecastRoutes";
 import { getDatasetTitleFromView } from "../utils/datasetUtils";
 import LocationPicker, { MetroCityPicker } from "./LocationPicker";
 import NsspCountyPicker from "./NsspCountyPicker";
@@ -146,6 +149,16 @@ const ChartHeader = ({ onShare, shareCopied, onDownload, onResetView }) => {
               aria-label="Forecasts or evaluation"
               style={{ flexShrink: 0, maxWidth: "none" }}
             />
+          )}
+          {viewType === "metrocast_forecasts" && (
+            <Anchor
+              component={Link}
+              to={buildForecastPath(viewType, null)}
+              inherit
+              style={{ alignSelf: "center" }}
+            >
+              MetroCast map
+            </Anchor>
           )}
           {currentDataset?.hasDateSelector && !isEvaluation && (
             <Group gap={6} wrap="nowrap" align="flex-start">
