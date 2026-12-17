@@ -46,19 +46,22 @@ const getYRange = (traces, [start, end], isRatio, isRank) => {
 };
 
 // A metric for each forecast date of the season, one line per model: like the
-// forecast charts, with the dates picked as the first window. Cumulative: over
-// all forecasts from the first date picked
+// forecast charts, with the dates picked as the first window. Cumulative: from
+// the first date picked; totals start at zero a week before a model's first forecast
 export const ScoresOverTime = ({
   selection,
   metric,
   cumulative,
-  isRank,
+  isRank: isRankPicked,
   selectedModels,
 }) => {
   const { colorScheme } = useMantineColorScheme();
   const { colorSeed, showLegend, viewType } = useView();
   const { file, options } = selection;
   const { label } = METRICS[metric];
+  const isTotal = cumulative && !METRICS[metric].relative;
+  // Totals depend on when a model started, so they aren't ranked
+  const isRank = isRankPicked && !isTotal;
   const isRatio = METRICS[metric].relative && !isRank;
 
   const { groups: dates, values: scores } = useMemo(
@@ -84,23 +87,27 @@ export const ScoresOverTime = ({
       selectedModels
         .filter((model) => values.has(model))
         .map((model) => {
-          const { color, dashed } = getModelStyle(model, {
+          const { color, dashed, marker } = getModelStyle(model, {
             shownModels: selectedModels,
             colorSeed,
           });
+          const y = values.get(model);
+          const start =
+            isTotal && dates[y.findIndex((value) => value !== null)];
           return {
-            x: dates,
-            y: values.get(model),
+            x: start ? [shiftDateStringByDays(start, -7), ...dates] : dates,
+            y: start ? [0, ...y] : y,
+            connectgaps: isTotal,
             name: model,
             type: "scatter",
             mode: "lines+markers",
             line: { color, width: 2, dash: dashed ? "dash" : "solid" },
-            marker: { color, size: 6 },
+            marker: { color, size: 7, symbol: marker },
             customdata: counts,
             hovertemplate: `<b>${model}</b><br>%{x|%b %-d, %Y}: ${isRank ? "rank %{y} of %{customdata}" : "%{y:.3~g}"}<extra></extra>`,
           };
         }),
-    [selectedModels, values, counts, isRank, dates, colorSeed],
+    [selectedModels, values, counts, isRank, isTotal, dates, colorSeed],
   );
 
   const [range, setRange] = usePersistentXRange(
@@ -108,7 +115,7 @@ export const ScoresOverTime = ({
   );
   useChartReset(() => setRange(null));
   const shownRange = range || [
-    shiftDateStringByDays(options.from, -4),
+    shiftDateStringByDays(options.from, isTotal ? -11 : -4),
     shiftDateStringByDays(options.to, 4),
   ];
 
@@ -128,7 +135,7 @@ export const ScoresOverTime = ({
       rangeslider: {
         ...RANGESLIDER_STYLE,
         range: [
-          shiftDateStringByDays(file.dates[0], -4),
+          shiftDateStringByDays(file.dates[0], isTotal ? -11 : -4),
           shiftDateStringByDays(file.dates.at(-1), 4),
         ],
       },
@@ -180,6 +187,8 @@ export const ScoresOverTime = ({
   );
 };
 
+const HIGHLIGHT_COLOR = "#1971c2";
+
 const formatGroup = (group, by, placeNames) => {
   if (by === "horizon") return `${group} wk`;
   if (by === "place") return placeNames.get(group) || group;
@@ -196,6 +205,7 @@ export const ScoreHeatmap = ({
   metric,
   by,
   hasValues,
+  highlighted,
   models,
   placeNames,
 }) => {
@@ -268,6 +278,19 @@ export const ScoreHeatmap = ({
             ...base,
             dragmode: false,
             margin: { l: 60, r: 20, t: 40, b: 10 },
+            shapes: rows.flatMap((model, i) =>
+              highlighted.includes(model)
+                ? {
+                    type: "rect",
+                    xref: "paper",
+                    x0: 0,
+                    x1: 1,
+                    y0: i - 0.5,
+                    y1: i + 0.5,
+                    line: { color: HIGHLIGHT_COLOR, width: 2 },
+                  }
+                : [],
+            ),
             xaxis: {
               ...base.xaxis,
               side: "top",
@@ -286,9 +309,13 @@ export const ScoreHeatmap = ({
               showgrid: false,
               ticks: "",
               tickvals: rows.map((_, i) => i),
-              ticktext: rows.map((model) =>
-                model === file.ensemble ? `<b>${model}</b>` : model,
-              ),
+              ticktext: rows.map((model) => {
+                const name =
+                  model === file.ensemble ? `<b>${model}</b>` : model;
+                return highlighted.includes(model)
+                  ? `<span style="color: ${HIGHLIGHT_COLOR}">${name}</span>`
+                  : name;
+              }),
               tickfont: { ...base.yaxis.tickfont, size: 11 },
               fixedrange: true,
             },

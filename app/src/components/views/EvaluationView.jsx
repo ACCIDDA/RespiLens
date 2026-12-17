@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Anchor,
   Box,
+  Button,
   Center,
   Group,
   Loader,
@@ -17,7 +18,11 @@ import {
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
-import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconDownload,
+} from "@tabler/icons-react";
 import ChartCaption from "../ChartCaption";
 import { ScoreHeatmap, ScoresOverTime } from "../EvaluationCharts";
 import GradientBar from "../GradientBar";
@@ -28,6 +33,7 @@ import { useEvaluation } from "../../hooks/useEvaluation";
 import { useEvaluationFile } from "../../hooks/useEvaluationFile";
 import { useModelListOptions } from "../../hooks/useModelListOptions";
 import { useView } from "../../hooks/useView";
+import { downloadChartPng } from "../../utils/downloadChartPng";
 import { isEnsembleEligible, isModelListed } from "../../utils/modelInfo";
 import { getModelColor } from "../../config/datasets";
 import {
@@ -446,6 +452,15 @@ const ScoreTable = ({
   );
 };
 
+// The models' filters in file names
+const FILTER_NAMES = {
+  ensembles: "ensembles-only",
+  single: "no-ensembles",
+  noHub: "no-ensembles-of-hub-models",
+  in: "in-hub-ensemble",
+  out: "not-in-hub-ensemble",
+};
+
 const toOptions = (values, label = (value) => value) =>
   values.map((value) => ({ value, label: label(value) }));
 
@@ -576,6 +591,8 @@ const EvaluationView = ({ location }) => {
   // The models plotted: those of the forecast chart, and the baseline, until
   // others are picked here
   const pickedModels = get("models")?.split(",");
+  // Those selected in the forecast chart, or picked over time
+  const highlightedModels = pickedModels || selectedModels;
   const plottedModels = useMemo(() => {
     if (!file) return [];
     if (pickedModels)
@@ -595,6 +612,30 @@ const EvaluationView = ({ location }) => {
     () => new Set(rows.map(({ model }) => model)),
     [rows],
   );
+
+  // The PNG's name says what was picked, as in
+  // respilens-flu-hosp-evaluation-over-time-cumulative-wis-all-states-2026-10-10-to-2026-11-28-min75.png
+  const chartRef = useRef(null);
+  const isTotal = isCumulative && !METRICS[metric]?.relative;
+  const downloadName = [
+    currentDataset.shortName,
+    files[season]?.split("_")[2],
+    forecastSpan === "season" && "full-season",
+    "evaluation",
+    shown === "heatmap" ? `heatmap-by-${by}` : "over-time",
+    shown === "time" && isCumulative && "cumulative",
+    shown === "time" && isRank && !isTotal && "rank",
+    METRICS[metric]?.label,
+    place || (isMetrocast ? "all-places" : "all-states"),
+    from,
+    from !== to && `to-${to}`,
+    horizon && `horizon-${horizon}`,
+    `min${minSubmitted}`,
+    shown === "heatmap" && FILTER_NAMES[listOptions.kind],
+    shown === "heatmap" && FILTER_NAMES[listOptions.hub],
+  ]
+    .filter(Boolean)
+    .join("-");
 
   if (error) {
     return (
@@ -870,8 +911,21 @@ const EvaluationView = ({ location }) => {
               <Box pb={6}>
                 {shown === "heatmap"
                   ? toggle("Show values", "values", hasValues, "0")
-                  : toggle("Show rank", "rank", isRank)}
+                  : // Totals depend on when a model started
+                    !isTotal && toggle("Show rank", "rank", isRank)}
               </Box>
+              <Button
+                size="xs"
+                variant="default"
+                leftSection={<IconDownload size={14} />}
+                onClick={() =>
+                  downloadChartPng(chartRef.current, downloadName, {
+                    useRoute: false,
+                  })
+                }
+              >
+                Download PNG
+              </Button>
             </Group>
           )}
           {shown === "table" && (
@@ -887,35 +941,40 @@ const EvaluationView = ({ location }) => {
                 ({ logOnly }) => !logOnly || file.log_wis,
               )}
               isRank={isRank}
-              // Those selected in the forecast chart, or picked over time
-              highlighted={pickedModels || selectedModels}
+              highlighted={highlightedModels}
               file={file}
               modelInfo={modelInfo}
               target={selectedTarget}
             />
           )}
-          {shown === "time" && (
-            <ScoresOverTime
-              selection={selection}
-              metric={metric}
-              cumulative={isCumulative}
-              isRank={isRank}
-              selectedModels={plottedModels}
-            />
-          )}
-          {shown === "heatmap" && (
-            <ScoreHeatmap
-              selection={selection}
-              metric={metric}
-              by={by}
-              hasValues={hasValues}
-              models={[...listedRows]
-                .sort(
-                  (a, b) => (a[metric] || Infinity) - (b[metric] || Infinity),
-                )
-                .map(({ model }) => model)}
-              placeNames={placeNames}
-            />
+          {shown !== "table" && (
+            <div ref={chartRef} data-download-name={downloadName}>
+              {shown === "time" && (
+                <ScoresOverTime
+                  selection={selection}
+                  metric={metric}
+                  cumulative={isCumulative}
+                  isRank={isRank}
+                  selectedModels={plottedModels}
+                />
+              )}
+              {shown === "heatmap" && (
+                <ScoreHeatmap
+                  selection={selection}
+                  metric={metric}
+                  by={by}
+                  hasValues={hasValues}
+                  highlighted={highlightedModels}
+                  models={[...listedRows]
+                    .sort(
+                      (a, b) =>
+                        (a[metric] || Infinity) - (b[metric] || Infinity),
+                    )
+                    .map(({ model }) => model)}
+                  placeNames={placeNames}
+                />
+              )}
+            </div>
           )}
           {shown === "table" && <ModelInfoNote />}
         </>
