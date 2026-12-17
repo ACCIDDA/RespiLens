@@ -3,8 +3,12 @@ import { getTracesXExtent } from "./plotRange.js";
 
 export const SURVEILLANCE_PARAM = "surveillance";
 
+// Peak intensity is measured against weekly flu admissions. Timing stays on the date axis.
+export const FLU_PEAK_OBSERVED_TARGET = "wk inc flu hosp";
+
 export const OVERLAY_VIEWS = new Set([
   "flu_forecasts",
+  "flu_peak",
   "fludetailed",
   "covid_forecasts",
   "rsv_forecasts",
