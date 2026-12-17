@@ -123,7 +123,7 @@ export const StateSummaryAnnouncement = () => (
 
 const EvaluationLink = ({ page, children }) => (
   <Anchor
-    href={`/forecasts/${page}?eval=table`}
+    href={`/forecasts/${page}/evaluation`}
     fw={700}
     c="blue.7"
     style={{ fontSize: "inherit", verticalAlign: "baseline" }}
@@ -143,8 +143,8 @@ export const EvaluationAnnouncement = () => (
     announcementType="success"
     text={
       <span>
-        RespiLens now shows probabilistic forecast evaluations. Check them out
-        for <EvaluationLink page="flusight">FluSight</EvaluationLink>,{" "}
+        <b>RespiLens now shows probabilistic forecast evaluations.</b> Check
+        them out for <EvaluationLink page="flusight">FluSight</EvaluationLink>,{" "}
         <EvaluationLink page="flu-metrocast">Flu MetroCast</EvaluationLink>,{" "}
         <EvaluationLink page="covid">COVID-19</EvaluationLink> and{" "}
         <EvaluationLink page="rsv">RSV</EvaluationLink>.

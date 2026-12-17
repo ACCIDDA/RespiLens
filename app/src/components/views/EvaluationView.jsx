@@ -481,6 +481,7 @@ const EvaluationView = ({ location }) => {
       (shown !== "heatmap" || METRICS[key].relative),
   );
   const metric = metrics.includes(get("metric")) ? get("metric") : metrics[0];
+  const isCumulative = get("cumulative") === "1";
   const groupings = [
     ...(place ? [] : [{ value: "place", label: "Place" }]),
     { value: "date", label: "Forecast date" },
@@ -748,6 +749,22 @@ const EvaluationView = ({ location }) => {
                   aria-label="Score"
                 />
               </Control>
+              {shown === "time" && (
+                <Control label="Forecasts scored">
+                  <SegmentedControl
+                    size="xs"
+                    data={[
+                      { value: "date", label: "Each date" },
+                      { value: "cumulative", label: "Cumulative" },
+                    ]}
+                    value={isCumulative ? "cumulative" : "date"}
+                    onChange={(value) =>
+                      update({ cumulative: value === "date" ? null : "1" })
+                    }
+                    aria-label="Forecasts scored"
+                  />
+                </Control>
+              )}
               {shown === "heatmap" && (
                 <Control label="By">
                   <SegmentedControl
@@ -777,6 +794,7 @@ const EvaluationView = ({ location }) => {
             <ScoresOverTime
               selection={selection}
               metric={metric}
+              cumulative={isCumulative}
               selectedModels={plottedModels}
             />
           )}

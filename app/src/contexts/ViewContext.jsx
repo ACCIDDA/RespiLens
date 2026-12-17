@@ -11,6 +11,7 @@ import { getMetrocastHsaLocation } from "../utils/nsspGeo";
 import {
   buildForecastUrl,
   getForecastRouteError,
+  isEvaluationPathname,
   isForecastPathname,
   parseForecastUrlState,
 } from "../utils/forecastRoutes";
@@ -730,6 +731,7 @@ export const ViewProvider = ({ children }) => {
         currentDataset?.defaultLocation ||
         APP_CONFIG.defaultLocation,
       searchParams,
+      isEvaluation: isEvaluationPathname(location.pathname),
     });
   };
 
@@ -913,6 +915,7 @@ export const ViewProvider = ({ children }) => {
       viewType,
       location: resolution.nextLocation,
       searchParams,
+      isEvaluation: isEvaluationPathname(location.pathname),
     });
     navigate(nextUrl, { replace: true });
   }, [
@@ -922,6 +925,7 @@ export const ViewProvider = ({ children }) => {
     data,
     locationCatalogs,
     locationMessage,
+    location.pathname,
     navigate,
     searchParams,
     urlManager,

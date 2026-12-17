@@ -206,6 +206,25 @@ const deserializeMetrocastLocationFromPath = (locationSegment) => {
 const isPathBasedForecastView = (viewType) =>
   Object.prototype.hasOwnProperty.call(PATH_VIEW_CONFIG, viewType);
 
+// A hub's forecast page has its models' evaluation inside it, with the same
+// view and location: /forecasts/flusight/evaluation, /forecasts/flusight/evaluation/NC
+const EVALUATION_PATTERN =
+  /^(\/forecasts\/[^/]+)\/evaluation(?=\/|$)(?!\/(?:detailed|peak|metrocast)(?:\/|$))/;
+
+export const isEvaluationPathname = (pathname = "") =>
+  EVALUATION_PATTERN.test(pathname);
+
+/** The same page's address with its evaluation, or without. */
+export const setEvaluationInPathname = (pathname, isEvaluation) => {
+  const forecastPath = pathname.replace(EVALUATION_PATTERN, "$1");
+  return isEvaluation
+    ? forecastPath.replace(
+        /^(\/forecasts\/[^/]+)(?!\/(?:detailed|peak|metrocast)(?:\/|$))(?=\/|$)/,
+        "$1/evaluation",
+      )
+    : forecastPath;
+};
+
 export const isForecastPathname = (pathname = "") =>
   pathname === "/" ||
   Boolean(parseFrontPageLocation(pathname)) ||
@@ -256,7 +275,8 @@ export const buildForecastPath = (viewType, location) => {
   return segments.join("/");
 };
 
-const parsePathBasedForecastState = (pathname) => {
+const parsePathBasedForecastState = (address) => {
+  const pathname = setEvaluationInPathname(address, false);
   if (pathname.startsWith(SURVEILLANCE_ROOT)) {
     const trimmedPath = pathname.replace(/\/+$/g, "");
     const relativePath = trimmedPath
@@ -358,6 +378,7 @@ export const buildForecastUrl = ({
   location,
   searchParams,
   hasNsspHsa,
+  isEvaluation = false,
 }) => {
   const params = new URLSearchParams(searchParams);
   if (
@@ -381,7 +402,10 @@ export const buildForecastUrl = ({
       ? location && location !== APP_CONFIG.defaultLocation
         ? `/${encodeURIComponent(location)}`
         : "/"
-      : buildForecastPath(viewType, location);
+      : setEvaluationInPathname(
+          buildForecastPath(viewType, location),
+          isEvaluation,
+        );
 
   return { pathname, search: search ? `?${search}` : "" };
 };
@@ -407,7 +431,8 @@ const KNOWN_SOURCES = Object.keys(SURVEILLANCE_SOURCE_TO_VIEW).join(", ");
  * is fine. Called before rendering a view so a mistyped hub or state says
  * so, instead of quietly turning into the US front page.
  */
-export const getForecastRouteError = (pathname = "") => {
+export const getForecastRouteError = (address = "") => {
+  const pathname = setEvaluationInPathname(address, false);
   const isSurveillance = pathname.startsWith(SURVEILLANCE_ROOT);
   if (!isSurveillance && !pathname.startsWith(FORECAST_ROOT)) {
     return null;
