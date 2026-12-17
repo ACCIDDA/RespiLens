@@ -66,7 +66,14 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
   const chartAreaRef = useRef(null);
 
   // The chart header's download: the view's main chart, as a PNG
-  const handleDownload = () => downloadChartPng(chartAreaRef.current, viewType);
+  const handleDownload = () => {
+    // A view can name its file after what it shows
+    const name = chartAreaRef.current?.querySelector("[data-download-name]")
+      ?.dataset.downloadName;
+    downloadChartPng(chartAreaRef.current, name || viewType, {
+      useRoute: !name,
+    });
+  };
 
   // Each chart's zoomed time range, kept while views remount
   const rangeStore = useRef({});

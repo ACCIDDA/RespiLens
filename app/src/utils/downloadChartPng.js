@@ -23,7 +23,8 @@ export const prepareChartPng = (
   const width = Math.max(full.width, minWidth);
   const height = Math.max(full.height, minHeight);
   const enlarged = width > full.width || height > full.height;
-  const layout = { ...plot.layout };
+  // Charts are transparent on the page; give the image a background
+  const layout = { ...plot.layout, paper_bgcolor: "#fff" };
   if (enlarged) {
     layout.font = withMinimumFontSize(layout.font, 14);
     if (layout.legend) {
@@ -76,8 +77,6 @@ export const prepareChartPng = (
       height,
       format: "png",
       scale: PLOT_DOWNLOAD_IMAGE_SCALE,
-      // Charts are transparent on the page; give the image a background
-      setBackground: "opaque",
     },
   };
 };

@@ -248,7 +248,8 @@ export const evaluateModels = (selection) => {
  * @param {string} metric - Key of METRICS
  * @param {Object} [over]
  * @param {boolean} [over.wholeSeason] - Every date of the season, not only those picked
- * @param {boolean} [over.cumulative] - By date: each with all the dates before it, from the first picked
+ * @param {boolean} [over.cumulative] - By date, from the first picked: relative scores over all the
+ *   forecasts so far, the others as the running total of each date's mean
  * @returns {{groups: string[], values: Map<string, (number|null)[]>}} values per model, in groups' order
  */
 export const scoreBy = (
@@ -278,7 +279,7 @@ export const scoreBy = (
   const groups = [...cellsByGroup.keys()]
     .sort()
     .filter((group) => !cumulative || group >= selection.options.from);
-  if (cumulative)
+  if (cumulative && relative)
     groups.reduce((before, group) => {
       const upTo = before.concat(cellsByGroup.get(group));
       cellsByGroup.set(group, upTo);
@@ -305,5 +306,13 @@ export const scoreBy = (
         .push(count && Number.isFinite(value) ? value : null);
     });
   }
+  if (cumulative && !relative)
+    values.forEach((means) => {
+      let total = 0;
+      // A date without forecasts stays empty
+      means.forEach((mean, i) => {
+        if (mean !== null) means[i] = total += mean;
+      });
+    });
   return { groups, values };
 };
