@@ -11,6 +11,7 @@ import {
   Select,
   Slider,
   Stack,
+  Switch,
   Table,
   Text,
   Tooltip,
@@ -34,6 +35,7 @@ import {
   METRICS,
   evaluateModels,
   getGradient,
+  getRankLabels,
   selectForecasts,
 } from "../../utils/evaluation";
 
@@ -194,7 +196,54 @@ const Control = ({ label, children }) => (
   </Stack>
 );
 
-const ScoreTable = ({ rows, columns, file, modelInfo, target }) => {
+// "3/57" as a small round badge, one number above the other
+const RankBadge = ({ rank }) => {
+  const [place, count] = rank.split("/");
+  return (
+    <Box
+      component="span"
+      ml={6}
+      role="img"
+      aria-label={`Rank ${place} of ${count}`}
+      style={{
+        display: "inline-flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 26,
+        height: 26,
+        borderRadius: "50%",
+        background: "var(--mantine-color-body)",
+        color: "var(--mantine-color-text)",
+        fontSize: 10,
+        lineHeight: "10px",
+        verticalAlign: "middle",
+      }}
+    >
+      <span style={{ fontWeight: 700 }}>{place}</span>
+      <span
+        style={{
+          borderTop: "1px solid var(--mantine-color-dimmed)",
+          fontSize: 8,
+          lineHeight: "9px",
+          fontWeight: 400,
+        }}
+      >
+        {count}
+      </span>
+    </Box>
+  );
+};
+
+const ScoreTable = ({
+  rows,
+  columns,
+  isRank,
+  highlighted,
+  file,
+  modelInfo,
+  target,
+}) => {
   const [picked, setSort] = useState(null);
   // By the first column, CDC's ranking score, until a header is clicked
   const isPicked = ["model", ...columns.map(({ key }) => key)].includes(
@@ -224,6 +273,19 @@ const ScoreTable = ({ rows, columns, file, modelInfo, target }) => {
           .map(({ key, colorBy }) => [key, getGradient(rows.map(colorBy))]),
       ),
     [rows, columns],
+  );
+
+  const ranks = useMemo(
+    () =>
+      new Map(
+        columns
+          .filter(({ colorBy }) => isRank && colorBy)
+          .map(({ key, colorBy }) => {
+            const list = getRankLabels(rows.map(colorBy));
+            return [key, new Map(rows.map(({ model }, i) => [model, list[i]]))];
+          }),
+      ),
+    [rows, columns, isRank],
   );
 
   const header = ({ key, label, help: text, highestFirst = false }) => {
@@ -308,7 +370,15 @@ const ScoreTable = ({ rows, columns, file, modelInfo, target }) => {
                   : undefined
               }
             >
-              <Table.Td style={{ whiteSpace: "nowrap" }}>
+              <Table.Td
+                style={{
+                  whiteSpace: "nowrap",
+                  ...(highlighted.includes(row.model) && {
+                    background: "var(--mantine-color-blue-1)",
+                    boxShadow: "inset 3px 0 var(--mantine-color-blue-6)",
+                  }),
+                }}
+              >
                 <Box
                   component="span"
                   mr={8}
@@ -351,8 +421,10 @@ const ScoreTable = ({ rows, columns, file, modelInfo, target }) => {
                   <Table.Td
                     key={key}
                     ta="right"
+                    py={isRank ? 3 : undefined}
                     style={{
                       fontVariantNumeric: "tabular-nums",
+                      whiteSpace: "nowrap",
                       background:
                         colorBy && gradients.get(key).color(colorBy(row)),
                     }}
@@ -360,6 +432,9 @@ const ScoreTable = ({ rows, columns, file, modelInfo, target }) => {
                     {Number.isFinite(row[key])
                       ? `${row[key].toFixed(digits)}${suffix}`
                       : "–"}
+                    {ranks.get(key)?.get(row.model) && (
+                      <RankBadge rank={ranks.get(key).get(row.model)} />
+                    )}
                   </Table.Td>
                 ),
               )}
@@ -482,6 +557,7 @@ const EvaluationView = ({ location }) => {
   );
   const metric = metrics.includes(get("metric")) ? get("metric") : metrics[0];
   const isCumulative = get("cumulative") === "1";
+  const isRank = get("rank") === "1";
   const groupings = [
     ...(place ? [] : [{ value: "place", label: "Place" }]),
     { value: "date", label: "Forecast date" },
@@ -490,6 +566,12 @@ const EvaluationView = ({ location }) => {
   const by = groupings.some(({ value }) => value === get("by"))
     ? get("by")
     : groupings[0].value;
+
+  // In the heatmap's cells, unless there are many columns: states or a long season
+  const datesPicked = dates.filter((date) => date >= from && date <= to);
+  const hasValues = get("values")
+    ? get("values") === "1"
+    : by === "horizon" || (by === "date" && datesPicked.length <= 12);
 
   // The models plotted: those of the forecast chart, and the baseline, until
   // others are picked here
@@ -539,6 +621,15 @@ const EvaluationView = ({ location }) => {
       </Text>
     );
   }
+
+  const toggle = (label, setting, isOn, off = null) => (
+    <Switch
+      size="xs"
+      label={label}
+      checked={isOn}
+      onChange={() => update({ [setting]: isOn ? off : "1" })}
+    />
+  );
 
   const dateOptions = (isAllowed) =>
     dates
@@ -776,15 +867,28 @@ const EvaluationView = ({ location }) => {
                   />
                 </Control>
               )}
+              <Box pb={6}>
+                {shown === "heatmap"
+                  ? toggle("Show values", "values", hasValues, "0")
+                  : toggle("Show rank", "rank", isRank)}
+              </Box>
             </Group>
           )}
-          {shown === "table" && <GradientBar />}
+          {shown === "table" && (
+            <Group gap="lg">
+              <GradientBar />
+              {toggle("Show rank", "rank", isRank)}
+            </Group>
+          )}
           {shown === "table" && (
             <ScoreTable
               rows={listedRows}
               columns={COLUMNS.filter(
                 ({ logOnly }) => !logOnly || file.log_wis,
               )}
+              isRank={isRank}
+              // Those selected in the forecast chart, or picked over time
+              highlighted={pickedModels || selectedModels}
               file={file}
               modelInfo={modelInfo}
               target={selectedTarget}
@@ -795,6 +899,7 @@ const EvaluationView = ({ location }) => {
               selection={selection}
               metric={metric}
               cumulative={isCumulative}
+              isRank={isRank}
               selectedModels={plottedModels}
             />
           )}
@@ -803,6 +908,7 @@ const EvaluationView = ({ location }) => {
               selection={selection}
               metric={metric}
               by={by}
+              hasValues={hasValues}
               models={[...listedRows]
                 .sort(
                   (a, b) => (a[metric] || Infinity) - (b[metric] || Infinity),
