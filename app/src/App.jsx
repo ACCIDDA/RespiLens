@@ -30,6 +30,7 @@ import { Center, Text } from "@mantine/core";
 import { ENABLED_TOURNAMENTS } from "./config";
 import {
   getForecastRouteError,
+  setEvaluationInPathname,
   isFrontPageLocation,
 } from "./utils/forecastRoutes";
 
@@ -52,8 +53,21 @@ const ForecastApp = () => {
 // /forecasts/... and /surveillance/...: a mistyped hub, view or state used
 // to fall through to the front page under the address the reader typed.
 const ForecastRoute = () => {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const routeError = getForecastRouteError(pathname);
+
+  // The evaluation's first links: /forecasts/flusight?eval=table
+  const params = new URLSearchParams(search);
+  const evaluationPathname = setEvaluationInPathname(pathname, true);
+  if (!routeError && params.has("eval") && evaluationPathname !== pathname) {
+    if (params.get("eval") === "table") params.delete("eval");
+    return (
+      <Navigate
+        to={{ pathname: evaluationPathname, search: params.toString() }}
+        replace
+      />
+    );
+  }
 
   return routeError ? <NotFoundPage {...routeError} /> : <ForecastApp />;
 };

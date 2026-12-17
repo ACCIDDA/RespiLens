@@ -1,4 +1,8 @@
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  isEvaluationPathname,
+  setEvaluationInPathname,
+} from "../utils/forecastRoutes";
 import { useView } from "./useView";
 
 // The forecast pages whose models are scored (scripts/evaluation_scores.py)
@@ -11,14 +15,16 @@ const EVALUATED_VIEWS = new Set([
 const SHOWN = ["table", "time", "heatmap"];
 
 /**
- * The forecast pages' evaluation, in place of the chart when the address has
- * `eval`. Its settings are in the address too (eval_*), so links keep them.
+ * The forecast pages' evaluation, in place of the chart at /forecasts/<hub>/evaluation.
+ * What it shows (eval) and its settings (eval_*) are in the address too, so links keep them.
  */
 export const useEvaluation = () => {
   const { viewType } = useView();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const canEvaluate = EVALUATED_VIEWS.has(viewType);
-  const isEvaluation = canEvaluate && params.has("eval");
+  const isEvaluation = canEvaluate && isEvaluationPathname(pathname);
 
   return {
     canEvaluate,
@@ -31,19 +37,21 @@ export const useEvaluation = () => {
       isEvaluation &&
       viewType === "metrocast_forecasts" &&
       params.get("eval_place") !== "one",
-    setIsEvaluation: (on) =>
-      setParams((current) => {
-        const next = new URLSearchParams(current);
-        for (const key of [...next.keys()])
-          if (key.startsWith("eval")) next.delete(key);
-        if (on) next.set("eval", "table");
-        return next;
-      }),
+    setIsEvaluation: (on) => {
+      const next = new URLSearchParams(params);
+      for (const key of [...next.keys()])
+        if (key.startsWith("eval")) next.delete(key);
+      navigate({
+        pathname: setEvaluationInPathname(pathname, on),
+        search: next.toString(),
+      });
+    },
     show: (value) =>
       setParams(
         (current) => {
           const next = new URLSearchParams(current);
-          next.set("eval", value);
+          if (value === "table") next.delete("eval");
+          else next.set("eval", value);
           return next;
         },
         { replace: true },
