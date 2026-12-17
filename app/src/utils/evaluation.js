@@ -3,54 +3,83 @@
  * scripts/evaluation_scores.py) per model, over any dates, horizons and places.
  */
 
-// The scores that can be charted. `scores`: the file's list they come from, and
-// `getValue` how, if not as is. `timeOnly`: only charted over time. Coverage is
-// in % of forecasts, best at `nominal`
+// The scores that can be charted.
+// - `scores`: the file's list they come from, and `getValue` how, if not as is
+// - `isMain`: also sorts the model lists
+// - `inHeatmap`: those comparable between places and dates, or colored within each
+// - `isPercent`: the mean in %, of the forecasts or of `getWeight`'s total
+// - `nominal`: the best value, when not the lowest
 const getCoverage = (bit, nominal) => ({
   label: `${nominal}% coverage`,
+  totalLabel: `Cumulative forecasts inside the ${nominal}% interval`,
   scores: "covered",
   getValue: (file, at) => (file.covered[at] & bit ? 1 : 0),
+  isPercent: true,
   nominal,
-  timeOnly: true,
+  inHeatmap: true,
 });
 export const METRICS = {
   logRelativeWis: {
     label: "Rel. log WIS",
     scores: "log_wis",
     relative: true,
+    isMain: true,
+    inHeatmap: true,
   },
-  logWis: {
-    label: "Log WIS",
-    scores: "log_wis",
-    relative: false,
-  },
+  logWis: { label: "Log WIS", scores: "log_wis", isMain: true },
   relativeWis: {
     label: "Rel. WIS",
     scores: "wis",
     relative: true,
+    isMain: true,
+    inHeatmap: true,
   },
-  wis: { label: "WIS", scores: "wis", relative: false },
+  wis: { label: "WIS", scores: "wis", isMain: true },
   under: {
     label: "Underprediction",
     scores: "bias",
     getValue: (file, at) => Math.max(-file.bias[at], 0),
-    timeOnly: true,
   },
   spread: {
     label: "Spread",
     scores: "bias",
     getValue: (file, at) => Math.max(file.wis[at] - Math.abs(file.bias[at]), 0),
-    timeOnly: true,
   },
   over: {
     label: "Overprediction",
     scores: "bias",
     getValue: (file, at) => Math.max(file.bias[at], 0),
-    timeOnly: true,
   },
-  mae: { label: "MAE", scores: "ae", timeOnly: true },
+  // Overprediction minus underprediction, as a share of the WIS
+  bias: {
+    label: "Bias",
+    scores: "bias",
+    getWeight: (file, at) => file.wis[at],
+    isPercent: true,
+    nominal: 0,
+    inHeatmap: true,
+    heatmapOnly: true,
+  },
+  mae: { label: "MAE", scores: "ae", inHeatmap: true },
   coverage50: getCoverage(1, 50),
   coverage95: getCoverage(2, 95),
+  // Of the forecasts at least one model submitted, reported weeks or not
+  submitted: {
+    label: "Submitted",
+    totalLabel: "Cumulative forecasts submitted",
+    scores: "wis",
+    isSubmission: true,
+    isPercent: true,
+    highestFirst: true,
+  },
+};
+
+/** What orders a metric's values: the lowest is the best. */
+export const getDistance = (metric, value) => {
+  const { nominal, highestFirst } = METRICS[metric];
+  if (value === null || value === undefined) return NaN;
+  if (highestFirst) return -value;
+  return nominal === undefined ? value : Math.abs(value - nominal);
 };
 
 // Green for the best score (position 0), magenta for the worst (1), pale between:
@@ -104,7 +133,7 @@ export const DEFAULT_MIN_SUBMITTED = 75;
 export const getTargetMetrics = (target) =>
   Object.keys(METRICS).filter(
     (key) =>
-      !METRICS[key].timeOnly &&
+      METRICS[key].isMain &&
       (METRICS[key].scores !== "log_wis" || /hosp/.test(target)),
   );
 
@@ -202,12 +231,13 @@ export const selectForecasts = (file, options) => {
     options,
     cells,
     // The same over the whole season, for charts that show more than the dates picked
-    getSeasonCells: () =>
-      getCells(file, {
-        ...options,
-        from: file.dates[0],
-        to: file.dates.at(-1),
-      }),
+    getSeasonCells: (isMade) =>
+      getCells(
+        file,
+        { ...options, from: file.dates[0], to: file.dates.at(-1) },
+        isMade,
+      ),
+    isSubmitted,
     total: cells.length,
     modelCount: active.length,
     submittedPercent,
@@ -266,6 +296,7 @@ export const evaluateModels = (selection) => {
       over: over / count,
       under: under / count,
       spread: (sums.wis - over - under) / count,
+      bias: (100 * (over - under)) / sums.wis,
       coverage50: (100 * in50) / count,
       coverage95: (100 * in95) / count,
       submittedPercent: submittedPercent[m],
@@ -273,15 +304,18 @@ export const evaluateModels = (selection) => {
   });
 };
 
+const addWeeks = (date, weeks) =>
+  new Date(Date.parse(date) + weeks * 7 * 86400000).toISOString().slice(0, 10);
+
 /**
- * One metric per included model and forecast date, horizon or place.
+ * One metric per included model and forecast date, target end date, horizon or place.
  * @param {Object} selection - From selectForecasts
- * @param {"date"|"horizon"|"place"} by
+ * @param {"date"|"target"|"horizon"|"place"} by
  * @param {string} metric - Key of METRICS
  * @param {Object} [over]
  * @param {boolean} [over.wholeSeason] - Every date of the season, not only those picked
- * @param {"total"|"average"|null} [over.soFar] - By date, from the first picked: the running total of
- *   each date's score (for coverage, of the number of forecasts covered), or the score over all the
+ * @param {"total"|"average"|null} [over.soFar] - By date or target, for the forecasts from the first date picked: the running total of
+ *   each date's score (for coverage, and submissions, of the number of forecasts), or the score over all the
  *   forecasts so far, which ends at the table's
  * @returns {{groups: string[], values: Map<string, (number|null)[]>}} values per model, in groups' order
  */
@@ -292,27 +326,48 @@ export const scoreBy = (
   { wholeSeason = false, soFar = null } = {},
 ) => {
   const { file, offsets, included } = selection;
-  const { scores: key, relative, nominal } = METRICS[metric];
-  const getValue = METRICS[metric].getValue || ((_, at) => file[key][at]);
+  const {
+    scores: key,
+    relative,
+    isPercent,
+    isSubmission,
+    getWeight = () => 1,
+    getValue = isSubmission
+      ? (_, at) => (selection.isSubmitted(at) ? 1 : 0)
+      : (_, at) => file[key][at],
+  } = METRICS[metric];
   const places = file.locations.length;
+  const getDate = (cell) =>
+    file.dates[Math.floor(cell / places / file.horizons.length)];
+  const getHorizon = (cell) =>
+    file.horizons[Math.floor(cell / places) % file.horizons.length];
+  const targetDates = file.dates.map((date) =>
+    file.horizons.map((horizon) => addWeeks(date, horizon)),
+  );
   const getGroup = {
-    date: (cell) =>
-      file.dates[Math.floor(cell / places / file.horizons.length)],
-    horizon: (cell) =>
-      String(file.horizons[Math.floor(cell / places) % file.horizons.length]),
+    date: getDate,
+    target: (cell) => {
+      const index = Math.floor(cell / places);
+      const horizons = file.horizons.length;
+      return targetDates[Math.floor(index / horizons)][index % horizons];
+    },
+    horizon: (cell) => String(getHorizon(cell)),
     place: (cell) => file.locations[cell % places],
   }[by];
 
   const cellsByGroup = new Map();
-  const cells = wholeSeason ? selection.getSeasonCells() : selection.cells;
+  const cells = wholeSeason
+    ? selection.getSeasonCells(isSubmission ? selection.isSubmitted : undefined)
+    : selection.cells;
   for (const cell of cells) {
+    if (soFar && getDate(cell) < selection.options.from) continue;
     const group = getGroup(cell);
     if (!cellsByGroup.has(group)) cellsByGroup.set(group, []);
     cellsByGroup.get(group).push(cell);
   }
-  const groups = [...cellsByGroup.keys()]
-    .sort()
-    .filter((group) => !soFar || group >= selection.options.from);
+  const groups = [...cellsByGroup.keys()].sort(
+    by === "horizon" ? (a, b) => a - b : undefined,
+  );
   if (soFar === "average")
     groups.reduce((before, group) => {
       const upTo = before.concat(cellsByGroup.get(group));
@@ -328,14 +383,16 @@ export const scoreBy = (
     included.forEach((m, index) => {
       let sum = 0;
       let count = 0;
+      let weight = 0;
       for (const cell of groupCells) {
         const at = offsets[m] + cell;
-        if (file[key][at] === null) continue;
+        if (file[key][at] === null && !isSubmission) continue;
         sum += getValue(file, at);
+        weight += getWeight(file, at);
         count += 1;
       }
-      let value = relative ? relativeValues[index] : sum / count;
-      if (nominal) value = soFar === "total" ? sum : 100 * value;
+      let value = relative ? relativeValues[index] : sum / weight;
+      if (isPercent) value = soFar === "total" ? sum : 100 * value;
       values
         .get(file.models[m])
         .push(count && Number.isFinite(value) ? value : null);

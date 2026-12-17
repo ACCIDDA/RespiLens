@@ -43,6 +43,7 @@ import {
   DEFAULT_MIN_SUBMITTED,
   METRICS,
   evaluateModels,
+  getDistance,
   getGradient,
   getRankLabels,
   selectForecasts,
@@ -488,6 +489,15 @@ const FILTER_NAMES = {
   out: "not-in-hub-ensemble",
 };
 
+// The date a forecast was made, or the week it is for
+const DATE_GROUPINGS = [
+  { value: "date", label: "Forecast date" },
+  { value: "target", label: "Target end date" },
+];
+
+// Models without a score go last
+const toSortable = (value) => (Number.isFinite(value) ? value : 1e12);
+
 const toOptions = (values, label = (value) => value) =>
   values.map((value) => ({ value, label: label(value) }));
 
@@ -581,6 +591,19 @@ const EvaluationView = ({ location }) => {
   const [sliderValue, setSliderValue] = useState(minSubmitted);
   useEffect(() => setSliderValue(minSubmitted), [minSubmitted]);
 
+  // Targets without log scores only have the WIS
+  const metrics = Object.keys(METRICS).filter(
+    (key) =>
+      file?.[METRICS[key].scores] &&
+      (shown === "heatmap"
+        ? METRICS[key].inHeatmap
+        : !METRICS[key].heatmapOnly),
+  );
+  const metric = metrics.includes(get("metric")) ? get("metric") : metrics[0];
+  // How much models submitted is shown over time for all of them
+  const isSubmission = shown === "time" && METRICS[metric]?.isSubmission;
+  const minScored = isSubmission ? 0 : minSubmitted;
+
   const selection = useMemo(
     () =>
       file &&
@@ -589,9 +612,9 @@ const EvaluationView = ({ location }) => {
         to,
         horizon,
         location: place,
-        minSubmitted,
+        minSubmitted: minScored,
       }),
-    [file, from, to, horizon, place, minSubmitted],
+    [file, from, to, horizon, place, minScored],
   );
   const rows = useMemo(
     () => (selection ? evaluateModels(selection) : []),
@@ -612,14 +635,6 @@ const EvaluationView = ({ location }) => {
     [rows, shown, modelInfo, selectedTarget, listOptions],
   );
 
-  // Targets without log scores only have the WIS
-  const metrics = Object.keys(METRICS).filter(
-    (key) =>
-      file?.[METRICS[key].scores] &&
-      (shown === "time" || !METRICS[key].timeOnly) &&
-      (shown !== "heatmap" || METRICS[key].relative),
-  );
-  const metric = metrics.includes(get("metric")) ? get("metric") : metrics[0];
   // Over time: each date's forecasts, or all those so far
   const soFar = { 1: "total", average: "average" }[get("cumulative")] || null;
   // The table's ranks and the ones over time are separate settings
@@ -628,18 +643,20 @@ const EvaluationView = ({ location }) => {
   const isOutlined = get("outline") !== "0";
   const groupings = [
     ...(place ? [] : [{ value: "place", label: "Place" }]),
-    { value: "date", label: "Forecast date" },
+    ...DATE_GROUPINGS,
     { value: "horizon", label: "Horizon" },
   ];
   const by = groupings.some(({ value }) => value === get("by"))
     ? get("by")
     : groupings[0].value;
 
+  const timeBy = get("time_by") === "target" ? "target" : "date";
+
   // In the heatmap's cells, unless there are many columns: states or a long season
   const datesPicked = dates.filter((date) => date >= from && date <= to);
   const hasValues = get("values")
     ? get("values") === "1"
-    : by === "horizon" || (by === "date" && datesPicked.length <= 12);
+    : by === "horizon" || (by !== "place" && datesPicked.length <= 12);
 
   // Over time, the baseline is always there to compare with
   const plottedModels = useMemo(
@@ -666,6 +683,7 @@ const EvaluationView = ({ location }) => {
     forecastSpan === "season" && "full-season",
     "evaluation",
     shown === "heatmap" ? `heatmap-by-${by}` : "over-time",
+    shown === "time" && timeBy === "target" && "by-target-date",
     shown === "time" &&
       { total: "cumulative", average: "season-average" }[soFar],
     shown === "time" && isRank && !isTotal && "rank",
@@ -674,7 +692,7 @@ const EvaluationView = ({ location }) => {
     from,
     from !== to && `to-${to}`,
     horizon && `horizon-${horizon}`,
-    `min${minSubmitted}`,
+    `min${minScored}`,
     shown === "heatmap" && FILTER_NAMES[listOptions.kind],
     shown === "heatmap" && FILTER_NAMES[listOptions.hub],
   ]
@@ -856,6 +874,7 @@ const EvaluationView = ({ location }) => {
             step={5}
             label={null}
             value={sliderValue}
+            disabled={isSubmission}
             onChange={setSliderValue}
             onChangeEnd={(value) =>
               update({ min: value === DEFAULT_MIN_SUBMITTED ? null : value })
@@ -958,6 +977,19 @@ const EvaluationView = ({ location }) => {
                   />
                 </Control>
               )}
+              {shown === "time" && (
+                <Control label="By">
+                  <SegmentedControl
+                    size="xs"
+                    data={DATE_GROUPINGS}
+                    value={timeBy}
+                    onChange={(value) =>
+                      update({ time_by: value === "date" ? null : value })
+                    }
+                    aria-label="Dates of the chart"
+                  />
+                </Control>
+              )}
               {shown === "heatmap" && (
                 <Control label="By">
                   <SegmentedControl
@@ -1025,6 +1057,7 @@ const EvaluationView = ({ location }) => {
                 <ScoresOverTime
                   selection={selection}
                   metric={metric}
+                  by={timeBy}
                   soFar={soFar}
                   isRank={isRank}
                   selectedModels={plottedModels}
@@ -1040,7 +1073,8 @@ const EvaluationView = ({ location }) => {
                   models={[...listedRows]
                     .sort(
                       (a, b) =>
-                        (a[metric] || Infinity) - (b[metric] || Infinity),
+                        toSortable(getDistance(metric, a[metric])) -
+                        toSortable(getDistance(metric, b[metric])),
                     )
                     .map(({ model }) => model)}
                   placeNames={placeNames}

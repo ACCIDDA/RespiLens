@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ScrollArea, useMantineColorScheme } from "@mantine/core";
+import { Group, ScrollArea, Text, useMantineColorScheme } from "@mantine/core";
 import Plot from "react-plotly.js";
 import { getModelStyle } from "../config/datasets";
 import {
@@ -17,6 +17,7 @@ import GradientBar from "./GradientBar";
 import {
   METRICS,
   SCORE_COLORS,
+  getDistance,
   getGradient,
   getRankLabels,
   getRanks,
@@ -28,7 +29,7 @@ const RATIO_TICKS = [0.1, 0.2, 0.3, 0.5, 0.7, 1, 1.5, 2, 3, 5, 10];
 
 const RANK_TICKS = [1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
-const getYRange = (traces, [start, end], isRatio, isRank, nominal) => {
+const getYRange = (traces, [start, end], isRatio, isRank, atLeast) => {
   const values = traces.flatMap(({ x, y }) =>
     y.filter(
       (value, i) => value !== null && x[i] >= start && x[i].slice(0, 10) <= end,
@@ -36,7 +37,7 @@ const getYRange = (traces, [start, end], isRatio, isRank, nominal) => {
   );
   if (!values.length) return undefined;
   // Room at the top for the legend
-  const max = Math.max(...values, nominal || 0);
+  const max = Math.max(...values, atLeast || 0);
   // The first rank is at the top
   if (isRank) return [max + 0.5, 1 - 0.2 * Math.max(max, 5)];
   if (!isRatio) return [0, max * 1.2];
@@ -45,13 +46,14 @@ const getYRange = (traces, [start, end], isRatio, isRank, nominal) => {
   return [low - 0.04, high + 0.2 * (high - low)];
 };
 
-// A metric for each forecast date of the season, one line per model: like the
+// A metric for each forecast date (or target end date, `by`) of the season, one line per model: like the
 // forecast charts, with the dates picked as the first window. `soFar`: "total"
 // or "average" from the first date picked; totals start at zero a week before a
 // model's first forecast
 export const ScoresOverTime = ({
   selection,
   metric,
+  by,
   soFar,
   isRank: isRankPicked,
   selectedModels,
@@ -59,17 +61,17 @@ export const ScoresOverTime = ({
   const { colorScheme } = useMantineColorScheme();
   const { colorSeed, showLegend, viewType } = useView();
   const { file, options } = selection;
-  const { label, relative, nominal } = METRICS[metric];
+  const { label, totalLabel, relative, nominal } = METRICS[metric];
   const isTotal = soFar === "total";
   // Totals depend on when a model started, so they aren't ranked
   const isRank = isRankPicked && !isTotal;
   const isRatio = relative && !isRank && !isTotal;
-  const isPercent = nominal && !isRank && !isTotal;
+  const isPercent = METRICS[metric].isPercent && !isRank && !isTotal;
   const reference = isRatio ? 1 : isPercent ? nominal : null;
 
   const { groups: dates, values: scores } = useMemo(
-    () => scoreBy(selection, "date", metric, { wholeSeason: true, soFar }),
-    [selection, metric, soFar],
+    () => scoreBy(selection, by, metric, { wholeSeason: true, soFar }),
+    [selection, by, metric, soFar],
   );
   // Among every model scored for that date, plotted or not
   const { values, counts } = useMemo(() => {
@@ -77,10 +79,7 @@ export const ScoresOverTime = ({
     const models = [...scores.keys()];
     const ranks = dates.map((_, i) =>
       getRanks(
-        models.map((model) => {
-          const score = scores.get(model)[i];
-          return nominal && score !== null ? Math.abs(score - nominal) : score;
-        }),
+        models.map((model) => getDistance(metric, scores.get(model)[i])),
       ),
     );
     return {
@@ -89,7 +88,7 @@ export const ScoresOverTime = ({
       ),
       counts: ranks.map((rank) => rank.filter(Boolean).length),
     };
-  }, [isRank, scores, dates, nominal]);
+  }, [isRank, scores, dates, metric]);
   const traces = useMemo(
     () =>
       selectedModels
@@ -128,18 +127,23 @@ export const ScoresOverTime = ({
   );
 
   const [range, setRange] = usePersistentXRange(
-    `${viewType}:evaluation:${file.dates[0]}:${options.from}:${options.to}`,
+    `${viewType}:evaluation:${by}:${file.dates[0]}:${options.from}:${options.to}`,
   );
   useChartReset(() => setRange(null));
+  // A target end date can be weeks after its forecast's, if already reported
+  const daysAhead =
+    by === "target" ? 7 * Number(options.horizon ?? file.horizons.at(-1)) : 0;
+  const getLastDate = (date) =>
+    [shiftDateStringByDays(date, daysAhead), dates.at(-1) ?? date].sort()[0];
   const shownRange = range || [
     shiftDateStringByDays(options.from, isTotal ? -11 : -4),
-    shiftDateStringByDays(options.to, 4),
+    shiftDateStringByDays(getLastDate(options.to), 4),
   ];
 
   const prefix = { total: "Cumulative ", average: "Season average " }[soFar];
   const yTitle =
-    nominal && isTotal
-      ? `Cumulative forecasts inside the ${nominal}% interval`
+    totalLabel && isTotal
+      ? totalLabel
       : [
           isRank && "Rank by ",
           prefix,
@@ -167,7 +171,7 @@ export const ScoresOverTime = ({
         ...RANGESLIDER_STYLE,
         range: [
           shiftDateStringByDays(file.dates[0], isTotal ? -11 : -4),
-          shiftDateStringByDays(file.dates.at(-1), 4),
+          shiftDateStringByDays(getLastDate(file.dates.at(-1)), 4),
         ],
       },
     },
@@ -181,11 +185,11 @@ export const ScoresOverTime = ({
         shownRange,
         isRatio,
         isRank,
-        isPercent && nominal,
+        isPercent && (nominal ?? 100),
       ),
       ...(isPercent && {
-        tickvals: [0, 25, 50, 75, 95],
-        ticktext: ["0%", "25%", "50%", "75%", "95%"],
+        tickvals: [0, 25, 50, 75, nominal ?? 100],
+        ticktext: [0, 25, 50, 75, nominal ?? 100].map((tick) => `${tick}%`),
       }),
       ...(isRank && { tickvals: RANK_TICKS, zeroline: false }),
       ...(isRatio && {
@@ -240,7 +244,34 @@ const formatGroup = (group, by, placeNames) => {
   });
 };
 
-// A relative metric per model (best first) and place, forecast date or horizon
+// Under to over, in the colors of the WIS breakdown
+const BIAS_COLORS = ["#2a78d6", "rgba(128, 128, 128, 0.1)", "#eb7814"];
+
+const formatScore = (metric, value) => {
+  if (value === null) return "";
+  if (METRICS[metric].isPercent)
+    return `${metric === "bias" && Math.round(value) > 0 ? "+" : ""}${Math.round(value) || 0}%`;
+  if (METRICS[metric].relative) return value.toFixed(2);
+  return value >= 100 ? value.toFixed(0) : value.toPrecision(2);
+};
+
+// What colors each score of a heatmap, from best to worst
+const getHeat = (metric, scores) => {
+  const { relative, isPercent } = METRICS[metric];
+  if (metric === "bias") return scores;
+  if (isPercent)
+    return scores.map((row) => row.map((v) => getDistance(metric, v)));
+  const logs = scores.map((row) => row.map((v) => (v ? Math.log(v) : NaN)));
+  if (relative) return logs;
+  // Errors depend on the column's size more than on the model: compared within it
+  const means = logs[0]?.map((_, i) => {
+    const column = logs.map((row) => row[i]).filter(Number.isFinite);
+    return column.reduce((sum, v) => sum + v, 0) / column.length;
+  });
+  return logs.map((row) => row.map((v, i) => v - means[i]));
+};
+
+// A metric per model (best first) and place, forecast or target date, or horizon
 export const ScoreHeatmap = ({
   selection,
   metric,
@@ -271,16 +302,24 @@ export const ScoreHeatmap = ({
       ),
     };
   }, [selection, by, metric, placeLabels]);
-  // The baseline is 1 everywhere
-  const rows = models.filter((model) => model !== file.baseline);
+  const { label, relative, isPercent, nominal } = METRICS[metric];
+  const isBias = metric === "bias";
+  // Relative to the baseline, it is 1 everywhere
+  const rows = models.filter((model) => !relative || model !== file.baseline);
   const names = groups.map((group) => formatGroup(group, by, placeNames));
-  const ratios = rows.map((model) => values.get(model));
-  const { min, max } = getGradient(
-    ratios.flat().map((ratio) => (ratio ? Math.log(ratio) : NaN)),
-  );
+  const scores = rows.map((model) => values.get(model));
+  const heat = getHeat(metric, scores);
+  const gradient = getGradient(heat.flat());
+  const maxBias = Math.max(Math.abs(gradient.min), Math.abs(gradient.max));
+  const [min, max] = isBias
+    ? [-maxBias, maxBias]
+    : [gradient.min, gradient.max];
+  const colors = isBias ? BIAS_COLORS : SCORE_COLORS;
   // Among the models listed, the baseline too
   const ranksByGroup = groups.map((_, i) =>
-    getRankLabels(models.map((model) => values.get(model)[i] ?? NaN)),
+    getRankLabels(
+      models.map((model) => getDistance(metric, values.get(model)[i])),
+    ),
   );
   const ranks = rows.map((model) =>
     ranksByGroup.map((rank) => rank[models.indexOf(model)]),
@@ -303,10 +342,28 @@ export const ScoreHeatmap = ({
   return (
     <>
       {max > min && (
-        <GradientBar
-          best={Math.exp(min).toFixed(2)}
-          worst={Math.exp(max).toFixed(2)}
-        />
+        <Group gap="md">
+          <GradientBar
+            colors={colors}
+            {...(isBias && { labels: ["Underprediction", "Overprediction"] })}
+            {...(relative && {
+              best: Math.exp(min).toFixed(2),
+              worst: Math.exp(max).toFixed(2),
+            })}
+            {...(isPercent &&
+              !isBias && {
+                best: `(${min.toFixed(0)} points from ${nominal}%)`,
+                worst: `(${max.toFixed(0)} points)`,
+              })}
+          />
+          {(isBias || metric === "mae") && (
+            <Text size="xs" c="dimmed">
+              {isBias
+                ? "Overprediction minus underprediction, as % of the WIS"
+                : "Colors compare the models within each column"}
+            </Text>
+          )}
+        </Group>
       )}
       <ScrollArea type="auto">
         <Plot
@@ -321,21 +378,19 @@ export const ScoreHeatmap = ({
               type: "heatmap",
               x: groups.map((_, i) => i),
               y: rows.map((_, i) => i),
-              z: ratios.map((row) =>
-                row.map((ratio) => (ratio ? Math.log(ratio) : null)),
+              z: heat.map((row) =>
+                row.map((v) => (Number.isFinite(v) ? v : null)),
               ),
-              text: ratios.map((row) =>
-                row.map((ratio) => (ratio ? ratio.toFixed(2) : "")),
-              ),
+              text: scores.map((row) => row.map((v) => formatScore(metric, v))),
               customdata: rows.map((model, m) =>
                 names.map((name, i) => [model, name, ranks[m][i]]),
               ),
               texttemplate: hasValues ? "%{text}" : undefined,
-              hovertemplate: `<b>%{customdata[0]}</b><br>%{customdata[1]}<br>${METRICS[metric].label}: %{text}<br>Rank: %{customdata[2]}<extra></extra>`,
+              hovertemplate: `<b>%{customdata[0]}</b><br>%{customdata[1]}<br>${label}: %{text}<br>Rank: %{customdata[2]}<extra></extra>`,
               hoverongaps: false,
               zmin: min,
               zmax: max,
-              colorscale: SCORE_COLORS.map((color, i) => [i / 2, color]),
+              colorscale: colors.map((color, i) => [i / 2, color]),
               xgap: 1,
               ygap: 1,
               showscale: false,
