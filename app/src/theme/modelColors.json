@@ -143,6 +143,7 @@
   "PSI-CAT_MOA": { "color": "#7fb800", "marker": "square" },
   "PSI-PROF": { "color": "#a68a64" },
   "PSI-PROF_MOA": { "color": "#0b6e4f", "marker": "square" },
+  "PSI-PROF_MoA": { "color": "#8e1b3a" },
   "PSI-PROF_beta": { "color": "#37717f" },
   "RSVHub-baseline": { "color": "#a0a0a0", "dashed": true },
   "RSVHub-ensemble": { "color": "#0d8ae6" },
