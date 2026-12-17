@@ -115,6 +115,7 @@
   "MetroCast-ensemble": { "color": "#3f51b5", "marker": "square" },
   "Miutrix-Draft_01": { "color": "#bcbd22", "marker": "square" },
   "Miutrix-GBQR_ED": { "color": "#a68a64", "dashed": true },
+  "Miutrix-MetroGBQR": { "color": "#5b2a86" },
   "NAU-ABERT": { "color": "#5b2a86", "dashed": true },
   "NAU-Copycat": { "color": "#8c564b" },
   "NAU-FourCAT": { "color": "#f26d5b" },
