@@ -9,6 +9,7 @@ import {
   SimpleGrid,
   Select,
   Stack,
+  Switch,
   Text,
   TextInput,
 } from "@mantine/core";
@@ -99,6 +100,14 @@ export default function SurveillanceOverlayPicker({
       )}
       {expanded && (
         <>
+          <Switch
+            size="sm"
+            label="Divide by mean"
+            checked={overlay.divideByMean}
+            onChange={(event) =>
+              overlay.setDivideByMean(event.currentTarget.checked)
+            }
+          />
           <SimpleGrid
             cols={{ base: 1, sm: 2, md: 4 }}
             spacing="sm"

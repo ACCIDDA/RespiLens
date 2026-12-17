@@ -3,7 +3,6 @@ import { useMemo } from "react";
 import { getVisiblePredictions } from "../utils/forecastPredictions";
 import { getModelStyle } from "../config/datasets";
 import { describePending } from "../utils/pendingForecasts";
-import { calculateRelativeWIS } from "../utils/forecastleScoring";
 import { buildHistoricalGroundTruthTraces } from "../utils/forecastSeasons";
 
 const defaultFormatValue = (value) =>
@@ -15,7 +14,6 @@ const buildDefaultModelHoverText = ({
   formattedMedian,
   formattedIntervals,
   issuedDate,
-  formattedRelativeWis,
   valueSuffix,
   showMedian,
   pending = null,
@@ -34,10 +32,6 @@ const buildDefaultModelHoverText = ({
       `${interval.label}: [${interval.formattedRange}${valueSuffix}]<br>`,
     );
   });
-
-  if (formattedRelativeWis !== null) {
-    rows.push(`rWIS: <b>${formattedRelativeWis}</b><br>`);
-  }
 
   rows.push(
     `<span style="color: rgba(255,255,255,0.8); font-size: 0.8em">predicted as of ${issuedDate}</span>` +
@@ -66,28 +60,6 @@ const extractPredictionSummary = (prediction) => {
   }
 
   return { quantiles: normalizedQuantiles, values, median };
-};
-
-// Forecast hovers use the full set, independent of the visible bands.
-// Forecastle and tournaments keep their separate five-quantile score.
-const scoringQuantiles = [
-  0.5,
-  ...DEFAULT_INTERVAL_DEFINITIONS.flatMap(
-    ({ lowerQuantile, upperQuantile }) => [lowerQuantile, upperQuantile],
-  ),
-];
-
-// For symmetric quantiles, WIS is twice the mean quantile loss.
-const forecastWIS = (observed, prediction) => {
-  if (!prediction) return null;
-  let loss = 0;
-  for (const q of scoringQuantiles) {
-    const value = findQuantileValue(prediction.quantiles, prediction.values, q);
-    if (!Number.isFinite(value)) return null;
-    const error = observed - value;
-    loss += error >= 0 ? q * error : (1 - q) * -error;
-  }
-  return (2 * loss) / scoringQuantiles.length;
 };
 
 const buildIntervalFillColor = (modelColor, intervalIndex, intervalCount) => {
@@ -133,7 +105,6 @@ const useQuantileForecastTraces = ({
   intervalVisibility = null,
   transformY = null,
   groundTruthHoverFormatter = null,
-  baselineModelName = null,
   showOtherGroundTruthSeasons = false,
 }) => {
   return useMemo(() => {
@@ -158,13 +129,6 @@ const useQuantileForecastTraces = ({
     };
 
     groundTruthValues.forEach((value) => updateRange(value));
-    const observedValueByDate = new Map(
-      (groundTruth.dates || []).map((date, index) => [
-        date,
-        groundTruthValues[index],
-      ]),
-    );
-
     const groundTruthY = transformY
       ? groundTruthValues.map((value) => transformY(value))
       : groundTruthValues;
@@ -200,16 +164,6 @@ const useQuantileForecastTraces = ({
         const forecastsForDate = forecasts[date] || {};
         const forecast = forecastsForDate[target]?.[model];
         if (!forecast || forecast.type !== "quantile") return [];
-        const baselineForecast =
-          baselineModelName && forecastsForDate[target]
-            ? forecastsForDate[target][baselineModelName]
-            : null;
-        const baselinePredictionsByDate = new Map(
-          Object.values(baselineForecast?.predictions || {}).map(
-            (prediction) => [prediction.date, prediction],
-          ),
-        );
-
         const forecastDates = [];
         const medianValues = [];
         const hoverTexts = [];
@@ -309,21 +263,6 @@ const useQuantileForecastTraces = ({
 
           const formattedMedian =
             resolvedMedian === null ? null : formatValue(resolvedMedian);
-          const observedValue = observedValueByDate.get(pointDate);
-          let formattedRelativeWis = null;
-
-          const baseline = baselinePredictionsByDate.get(pointDate);
-          if (baseline && Number.isFinite(observedValue)) {
-            const relativeWis = calculateRelativeWIS(
-              forecastWIS(observedValue, predictionSummary),
-              forecastWIS(observedValue, extractPredictionSummary(baseline)),
-            );
-
-            if (Number.isFinite(relativeWis)) {
-              formattedRelativeWis = relativeWis.toFixed(3);
-            }
-          }
-
           const hoverText = modelHoverBuilder
             ? modelHoverBuilder({
                 model,
@@ -331,7 +270,6 @@ const useQuantileForecastTraces = ({
                 formattedMedian,
                 formattedIntervals,
                 issuedDate: date,
-                formattedRelativeWis,
                 valueSuffix,
                 pending: forecast.pending,
               })
@@ -341,7 +279,6 @@ const useQuantileForecastTraces = ({
                 formattedMedian,
                 formattedIntervals,
                 issuedDate: date,
-                formattedRelativeWis,
                 valueSuffix,
                 showMedian,
                 pending: forecast.pending,
@@ -498,7 +435,6 @@ const useQuantileForecastTraces = ({
     intervalVisibility,
     transformY,
     groundTruthHoverFormatter,
-    baselineModelName,
     showOtherGroundTruthSeasons,
   ]);
 };

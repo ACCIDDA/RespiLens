@@ -11,6 +11,7 @@ import {
 } from "../utils/nsspGeo";
 import { fetchJson, getDataPath } from "../utils/paths";
 import {
+  divideByMean,
   getSurveillanceOptions,
   getSeriesUnit,
   makeSurveillanceTrace,
@@ -19,6 +20,7 @@ import {
   resolveOverlayId,
   SURVEILLANCE_PARAM,
 } from "../utils/surveillanceOverlays";
+import { transformValueForScale } from "../utils/scaleUtils";
 import { useAsyncData } from "./useAsyncData";
 
 const manifests = new Map();
@@ -124,9 +126,45 @@ function localLocationFor(viewType, metadata) {
   );
 }
 
+const meanEnabled = (params) => params.get("divideByMean") !== "0";
+
+export function useSurveillanceScale(groundTruth, target, traces, scale) {
+  const [params] = useSearchParams();
+  const normalized = meanEnabled(params) && traces.length > 0;
+  return useMemo(() => {
+    const { divisor, overlays, commonWindow, meanTitle } = normalized
+      ? divideByMean(groundTruth, target, traces)
+      : { divisor: 1, overlays: traces };
+    const manual = scale === "sqrt" || scale === "log2";
+    const transformY =
+      normalized || manual
+        ? (value) =>
+            value == null
+              ? value
+              : transformValueForScale(value / divisor, scale)
+        : null;
+    const plottedOverlays = manual
+      ? overlays.map((trace) => ({
+          ...trace,
+          y: trace.y.map((value) => transformValueForScale(value, scale)),
+        }))
+      : overlays;
+    return {
+      meanTitle,
+      commonWindow,
+      transformY,
+      plottedOverlays,
+      overlays,
+      divisor,
+    };
+  }, [groundTruth, target, traces, scale, normalized]);
+}
+
 export function useSurveillanceSeries(viewType, target, metadata, selectedIds) {
-  const unit =
+  const [params] = useSearchParams();
+  const targetUnit =
     OVERLAY_VIEWS.has(viewType) && target ? getSeriesUnit(target) : null;
+  const unit = targetUnit && meanEnabled(params) ? "mean" : targetUnit;
   const localLocation = localLocationFor(viewType, metadata);
   const ids = useMemo(
     () => [
@@ -176,6 +214,13 @@ export function useSurveillanceOverlays(viewType, target, metadata) {
   );
   const series = useSurveillanceSeries(viewType, target, metadata, selectedIds);
   const { unit, localLocation } = series;
+  function setDivideByMean(enabled) {
+    const next = new URLSearchParams(searchParams);
+    if (enabled) next.delete("divideByMean");
+    else next.set("divideByMean", "0");
+    setSearchParams(next, { replace: true });
+  }
+
   function toggle(id) {
     setSearchParams(
       (previous) => {
@@ -193,13 +238,21 @@ export function useSurveillanceOverlays(viewType, target, metadata) {
     );
   }
 
-  return { ...series, available: Boolean(unit), toggle, expanded, setExpanded };
+  return {
+    ...series,
+    divideByMean: meanEnabled(searchParams),
+    setDivideByMean,
+    available: Boolean(unit),
+    toggle,
+    expanded,
+    setExpanded,
+  };
 }
 
 export function useSurveillancePicker({ unit, localLocation }, active) {
   const [browsing, setBrowsing] = useState(null);
   const [preferredSource, setSource] = useState("NHSN");
-  const shares = unit === "percent" || unit === "proportion";
+  const shares = unit === "mean" || unit === "percent" || unit === "proportion";
   const { data: manifest, error } = useAsyncData(
     active && shares ? () => loadManifest("nssp") : null,
     [active, shares],
@@ -235,7 +288,11 @@ export function useSurveillancePicker({ unit, localLocation }, active) {
         ? state
         : "US";
   // Health service areas are only published by NSSP.
-  const source = location.includes("_") ? "NSSP" : preferredSource;
+  const source = location.includes("_")
+    ? "NSSP"
+    : shares
+      ? preferredSource
+      : "NHSN";
   const picker = useOptions(
     active && unit && !resolvingArea ? [`${source}|${location}`] : [],
     unit,
