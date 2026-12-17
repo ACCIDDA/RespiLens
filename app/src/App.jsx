@@ -25,11 +25,15 @@ import AboutPage from "./components/AboutPage";
 import NotFoundPage from "./components/NotFoundPage";
 import MyPrivateHub from "./components/my-private-hub/MyPrivateHub";
 import StateSummaryPage from "./components/summary/StateSummaryPage";
+import MetroCastIndex from "./components/MetroCastIndex";
 import StateSummaryIndex from "./components/summary/StateSummaryIndex";
 import { Center, Text } from "@mantine/core";
 import { ENABLED_TOURNAMENTS } from "./config";
 import {
+  buildForecastPath,
   getForecastRouteError,
+  isEvaluationPathname,
+  isMetrocastRoot,
   setEvaluationInPathname,
   isFrontPageLocation,
 } from "./utils/forecastRoutes";
@@ -66,6 +70,24 @@ const ForecastRoute = () => {
         to={{ pathname: evaluationPathname, search: params.toString() }}
         replace
       />
+    );
+  }
+
+  if (isMetrocastRoot(pathname) && !isEvaluationPathname(pathname)) {
+    // Links to a chart from when this address was Colorado's
+    const isChartLink = [...params.keys()].some(
+      (key) => key === "dates" || key.startsWith("metrocast_"),
+    );
+    return isChartLink ? (
+      <Navigate
+        to={{
+          pathname: buildForecastPath("metrocast_forecasts", "colorado"),
+          search,
+        }}
+        replace
+      />
+    ) : (
+      <MetroCastIndex />
     );
   }
 

@@ -1,6 +1,8 @@
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
+  buildForecastPath,
   isEvaluationPathname,
+  isMetrocastRoot,
   setEvaluationInPathname,
 } from "../utils/forecastRoutes";
 import { useView } from "./useView";
@@ -19,12 +21,20 @@ const SHOWN = ["table", "time", "heatmap"];
  * What it shows (eval) and its settings (eval_*) are in the address too, so links keep them.
  */
 export const useEvaluation = () => {
-  const { viewType, currentDataset, selectedModels } = useView();
+  const { viewType, currentDataset, selectedLocation, selectedModels } =
+    useView();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const canEvaluate = EVALUATED_VIEWS.has(viewType);
   const isEvaluation = canEvaluate && isEvaluationPathname(pathname);
+  // MetroCast has no national page: its scores start with every place,
+  // unless the address names one
+  const isEveryPlace =
+    isEvaluation &&
+    viewType === "metrocast_forecasts" &&
+    (params.get("eval_place") ||
+      (isMetrocastRoot(pathname) ? "every" : "one")) === "every";
 
   return {
     canEvaluate,
@@ -37,19 +47,17 @@ export const useEvaluation = () => {
       params.get(`${currentDataset?.prefix}_models`)?.split(",") ||
       selectedModels,
     getSetting: (key) => params.get(`eval_${key}`),
-    // MetroCast has no national page: its scores start with every place,
-    // unless the address names one
-    isEveryPlace:
-      isEvaluation &&
-      viewType === "metrocast_forecasts" &&
-      (params.get("eval_place") ||
-        (/\/evaluation\/[^/]/.test(pathname) ? "one" : "every")) === "every",
+    isEveryPlace,
     setIsEvaluation: (on) => {
       const next = new URLSearchParams(params);
       for (const key of [...next.keys()])
         if (key.startsWith("eval")) next.delete(key);
       navigate({
-        pathname: setEvaluationInPathname(pathname, on),
+        // One place scored without being in the address
+        pathname:
+          !on && isMetrocastRoot(pathname) && !isEveryPlace
+            ? buildForecastPath(viewType, selectedLocation)
+            : setEvaluationInPathname(pathname, on),
         search: next.toString(),
       });
     },

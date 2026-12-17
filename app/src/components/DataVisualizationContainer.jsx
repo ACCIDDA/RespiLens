@@ -49,7 +49,7 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
     availablePeakDates,
     availablePeakModels,
   } = useView();
-  const { isEvaluation } = useEvaluation();
+  const { isEvaluation, isEveryPlace } = useEvaluation();
   const plotTarget =
     selectedTarget || (viewType === "fludetailed" ? "wk inc flu hosp" : null);
   const surveillance = useSurveillanceOverlays(
@@ -116,7 +116,7 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
     currentDataset?.fullName || "Forecasts",
     variantLabel,
     isEvaluation && "Evaluation",
-    locationName,
+    isEveryPlace ? "All places" : locationName,
   ]
     .filter(Boolean)
     .join(" | ");

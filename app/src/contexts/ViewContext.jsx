@@ -12,6 +12,7 @@ import {
   buildForecastUrl,
   getForecastRouteError,
   isEvaluationPathname,
+  isMetrocastRoot,
   isForecastPathname,
   parseForecastUrlState,
 } from "../utils/forecastRoutes";
@@ -354,6 +355,7 @@ const resolveLocationForView = ({
   return {
     nextLocation: destinationDefaultLocation,
     locationMessage,
+    isFallback: true,
   };
 };
 
@@ -772,17 +774,23 @@ export const ViewProvider = ({ children }) => {
 
       const effectiveDefault =
         newDataset?.defaultLocation || APP_CONFIG.defaultLocation;
-      const { nextLocation, locationMessage: nextLocationMessage } =
-        explicitLocation
-          ? { nextLocation: explicitLocation, locationMessage: null }
-          : resolveLocationForView({
-              nextView: newView,
-              currentView: oldView,
-              currentLocation: selectedLocation,
-              currentData: data,
-              destinationDefaultLocation: effectiveDefault,
-              locationCatalogs,
-            });
+      const {
+        nextLocation,
+        locationMessage: nextLocationMessage,
+        isFallback,
+      } = explicitLocation
+        ? { nextLocation: explicitLocation, locationMessage: null }
+        : resolveLocationForView({
+            nextView: newView,
+            currentView: oldView,
+            // No state is picked on MetroCast's map
+            currentLocation: isMetrocastRoot(location.pathname)
+              ? APP_CONFIG.defaultLocation
+              : selectedLocation,
+            currentData: data,
+            destinationDefaultLocation: effectiveDefault,
+            locationCatalogs,
+          });
 
       const isDatasetChange = oldDataset?.shortName !== newDataset?.shortName;
       const isPeakTransition = oldView === "flu_peak" || newView === "flu_peak";
@@ -811,7 +819,11 @@ export const ViewProvider = ({ children }) => {
 
       const nextUrl = buildForecastUrl({
         viewType: newView,
-        location: nextLocation || effectiveDefault,
+        // A place MetroCast doesn't cover goes to its map
+        location:
+          isFallback && newView === "metrocast_forecasts"
+            ? null
+            : nextLocation || effectiveDefault,
         searchParams: newSearchParams,
       });
       return { nextUrl, nextLocation, nextLocationMessage, resetSelections };
@@ -823,6 +835,7 @@ export const ViewProvider = ({ children }) => {
       selectedLocation,
       data,
       locationCatalogs,
+      location.pathname,
     ],
   );
 

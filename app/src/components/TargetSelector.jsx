@@ -1,24 +1,24 @@
-import { useView } from "../hooks/useView";
+import { useEvaluationTarget } from "../hooks/useEvaluationTarget";
 import { targetDisplayNameMap } from "../utils/mapUtils";
 import InlinePicker from "./InlinePicker";
 
 // Renders nothing for views without targets (surveillance); the caller
 // falls back to the dataset name.
 const TargetSelector = () => {
-  const { availableTargets, selectedTarget, handleTargetSelect } = useView();
+  const { targets, target: selected, setTarget } = useEvaluationTarget();
 
-  if (!availableTargets || availableTargets.length < 1) return null;
+  if (!targets || targets.length < 1) return null;
 
-  const data = availableTargets.map((target) => ({
+  const data = targets.map((target) => ({
     value: target,
     label: targetDisplayNameMap[target] || target,
   }));
 
   return (
     <InlinePicker
-      value={selectedTarget}
+      value={selected}
       data={data}
-      onChange={handleTargetSelect}
+      onChange={setTarget}
       dropdownWidth={360}
       shortcut="t"
       shortcutLabel="Change target"

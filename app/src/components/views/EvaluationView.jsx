@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import {
   Alert,
   Anchor,
@@ -32,10 +33,16 @@ import ModelInfo, { ModelInfoNote } from "../ModelInfo";
 import ModelSelector from "../ModelSelector";
 import { useEvaluation } from "../../hooks/useEvaluation";
 import { useEvaluationFile } from "../../hooks/useEvaluationFile";
+import { useEvaluationTarget } from "../../hooks/useEvaluationTarget";
 import { useModelListOptions } from "../../hooks/useModelListOptions";
 import { useView } from "../../hooks/useView";
 import { downloadChartPng } from "../../utils/downloadChartPng";
-import { METROCAST_SUBLOCATION_TO_STATE_URL } from "../../utils/forecastRoutes";
+import {
+  METROCAST_SUBLOCATION_TO_STATE_URL,
+  buildForecastPath,
+  isMetrocastRoot,
+  setEvaluationInPathname,
+} from "../../utils/forecastRoutes";
 import { NSSP_STATE_NAME_TO_INFO } from "../../utils/nsspGeo";
 import { isEnsembleEligible, isModelListed } from "../../utils/modelInfo";
 import { getModelColor } from "../../config/datasets";
@@ -508,13 +515,10 @@ const toOptions = (values, label = (value) => value) =>
 // Every model's scores for a season, over the dates, horizons and places
 // picked: a table, the season over time, or a heatmap.
 const EvaluationView = ({ location }) => {
-  const {
-    currentDataset,
-    metadata,
-    metrocastSpan,
-    selectedTarget,
-    setSelectedModels,
-  } = useView();
+  const { currentDataset, metadata, metrocastSpan, setSelectedModels } =
+    useView();
+  const { target: selectedTarget } = useEvaluationTarget();
+  const { pathname } = useLocation();
   const {
     shown,
     show,
@@ -842,7 +846,8 @@ const EvaluationView = ({ location }) => {
             />
           )}
         </Control>
-        {hasPlaces && (
+        {/* No place to go back to when none was picked */}
+        {hasPlaces && !(isEveryPlace && isMetrocastRoot(pathname)) && (
           <Control label="Places">
             <SegmentedControl
               size="xs"
@@ -941,6 +946,22 @@ const EvaluationView = ({ location }) => {
             {listedRows.length} of {selection.modelCount} models, scored on{" "}
             {selection.total.toLocaleString("en-US")} forecasts.
           </Text>
+          {isEveryPlace && !file.locations.includes("california") && (
+            <Text size="sm">
+              Note that California is not included in this summary, as it uses a
+              different target.{" "}
+              <Anchor
+                component={Link}
+                to={setEvaluationInPathname(
+                  buildForecastPath("metrocast_forecasts", "california"),
+                  true,
+                )}
+                inherit
+              >
+                Go to the California dashboard
+              </Anchor>
+            </Text>
+          )}
           {shown !== "table" && (
             <Group gap="lg" align="flex-end">
               <Control label="Score">
