@@ -231,10 +231,17 @@ export const evaluateModels = (selection) => {
  * @param {Object} selection - From selectForecasts
  * @param {"date"|"horizon"|"place"} by
  * @param {string} metric - Key of METRICS
- * @param {boolean} [wholeSeason] - Every date of the season, not only those picked
+ * @param {Object} [over]
+ * @param {boolean} [over.wholeSeason] - Every date of the season, not only those picked
+ * @param {boolean} [over.cumulative] - By date: each with all the dates before it, from the first picked
  * @returns {{groups: string[], values: Map<string, (number|null)[]>}} values per model, in groups' order
  */
-export const scoreBy = (selection, by, metric, wholeSeason = false) => {
+export const scoreBy = (
+  selection,
+  by,
+  metric,
+  { wholeSeason = false, cumulative = false } = {},
+) => {
   const { file, offsets, included } = selection;
   const { scores: key, relative } = METRICS[metric];
   const places = file.locations.length;
@@ -253,7 +260,15 @@ export const scoreBy = (selection, by, metric, wholeSeason = false) => {
     if (!cellsByGroup.has(group)) cellsByGroup.set(group, []);
     cellsByGroup.get(group).push(cell);
   }
-  const groups = [...cellsByGroup.keys()].sort();
+  const groups = [...cellsByGroup.keys()]
+    .sort()
+    .filter((group) => !cumulative || group >= selection.options.from);
+  if (cumulative)
+    groups.reduce((before, group) => {
+      const upTo = before.concat(cellsByGroup.get(group));
+      cellsByGroup.set(group, upTo);
+      return upTo;
+    }, []);
   const values = new Map(included.map((m) => [file.models[m], []]));
   for (const group of groups) {
     const groupCells = cellsByGroup.get(group);

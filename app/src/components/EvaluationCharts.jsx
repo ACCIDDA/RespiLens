@@ -40,16 +40,22 @@ const getYRange = (traces, [start, end], isRatio) => {
 };
 
 // A metric for each forecast date of the season, one line per model: like the
-// forecast charts, with the dates picked as the first window
-export const ScoresOverTime = ({ selection, metric, selectedModels }) => {
+// forecast charts, with the dates picked as the first window. Cumulative: over
+// all forecasts from the first date picked
+export const ScoresOverTime = ({
+  selection,
+  metric,
+  cumulative,
+  selectedModels,
+}) => {
   const { colorScheme } = useMantineColorScheme();
   const { colorSeed, showLegend, viewType } = useView();
   const { file, options } = selection;
   const { relative: isRatio, label } = METRICS[metric];
 
   const { groups: dates, values } = useMemo(
-    () => scoreBy(selection, "date", metric, true),
-    [selection, metric],
+    () => scoreBy(selection, "date", metric, { wholeSeason: true, cumulative }),
+    [selection, metric, cumulative],
   );
   const traces = useMemo(
     () =>
@@ -75,7 +81,7 @@ export const ScoresOverTime = ({ selection, metric, selectedModels }) => {
   );
 
   const [range, setRange] = usePersistentXRange(
-    `${viewType}:evaluation:${dates[0]}:${options.from}:${options.to}`,
+    `${viewType}:evaluation:${file.dates[0]}:${options.from}:${options.to}`,
   );
   useChartReset(() => setRange(null));
   const shownRange = range || [
@@ -106,7 +112,9 @@ export const ScoresOverTime = ({ selection, metric, selectedModels }) => {
     },
     yaxis: {
       ...base.yaxis,
-      title: { text: isRatio ? `${label} (1 = ${file.baseline})` : label },
+      title: {
+        text: `${cumulative ? "Cumulative " : ""}${label}${isRatio ? ` (1 = ${file.baseline})` : ""}`,
+      },
       range: getYRange(traces, shownRange, isRatio),
       ...(isRatio && {
         type: "log",
