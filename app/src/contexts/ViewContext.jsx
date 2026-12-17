@@ -609,14 +609,12 @@ export const ViewProvider = ({ children }) => {
       modelsToSet = validUrlModels;
     } else if (defaultModel && modelsForView.includes(defaultModel)) {
       modelsToSet = [defaultModel];
-      needsModelUrlUpdate = true;
     } else if (modelsForView.length > 0) {
       modelsToSet = [modelsForView[0]];
-      needsModelUrlUpdate = true;
     }
     // Drop a URL that only names the default model. Not one where other
     // requested models just have no forecast here: they come back at the
-    // next location that has them.
+    // next location that has them, and the evaluation may score them.
     if (params.models?.length === 1 && params.models[0] === defaultModel) {
       needsModelUrlUpdate = true;
     }
