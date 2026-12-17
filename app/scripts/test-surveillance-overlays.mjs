@@ -3,6 +3,9 @@ import test from "node:test";
 import { nhsnTargetsToColumnsMap } from "../src/utils/mapUtils.js";
 import {
   divideByMean,
+  FLU_PEAK_OBSERVED_TARGET,
+  OVERLAY_VIEWS,
+  getSeriesUnit,
   forecastYRange,
   getSurveillanceOptions,
   groupSurveillanceMeasures,
@@ -243,4 +246,33 @@ test("shared dates label the axis and fit history without clipping future foreca
   assert.deepEqual(fit([dates[0], dates[3]]), [0, 5]);
   assert.deepEqual(fit([dates[0], dates[2]]), [0, 1.5]);
   assert.deepEqual(fit([dates[3], dates[3]]), [5, 50]);
+});
+
+test("Flu Peak uses weekly observations and keeps future peak intervals in range", () => {
+  assert.ok(OVERLAY_VIEWS.has("flu_peak"));
+  assert.equal(getSeriesUnit(FLU_PEAK_OBSERVED_TARGET), "count");
+  const x = ["2026-11-07", "2026-11-14"];
+  const { divisor, overlays, commonWindow } = divideByMean(
+    { dates: x, "wk inc flu hosp": [10, 30] },
+    FLU_PEAK_OBSERVED_TARGET,
+    [{ x, y: [2, 6] }],
+  );
+  assert.equal(divisor, 20);
+  const observed = { x, y: [0.5, 1.5] };
+  const size = {
+    x: ["2027-01-09", "2027-01-09"],
+    y: [40 / divisor, 160 / divisor],
+  };
+  const timing = { x: ["2026-12-19", "2027-02-06"], y: [4, 4] };
+  assert.deepEqual(
+    forecastYRange(
+      [observed, ...overlays, size, timing],
+      ["2026-08-01", "2027-06-30"],
+      0,
+      commonWindow,
+      observed,
+      overlays,
+    ),
+    [0, 8],
+  );
 });

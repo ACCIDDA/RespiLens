@@ -21,7 +21,6 @@ import {
   getScaleYAxis,
   getYRangeFromTraces,
   normalizeChartScale,
-  transformValueForScale,
 } from "../utils/scaleUtils";
 import { useChartReset } from "../hooks/useChartReset";
 import useForecastDateDrag from "../hooks/useForecastDateDrag";
@@ -34,6 +33,15 @@ import { copyRange, getRelayoutXRange } from "../utils/plotRange";
 import ChartCaption from "./ChartCaption";
 import { getPendingModels } from "../utils/pendingForecasts";
 
+import { useSurveillanceScale } from "../hooks/useSurveillanceOverlays";
+import {
+  FLU_PEAK_OBSERVED_TARGET,
+  extendSurveillanceXRange,
+  extendSurveillanceYRange,
+  forecastYRange,
+} from "../utils/surveillanceOverlays";
+
+const NO_OVERLAYS = [];
 const FLU_PEAK_SEASON_START_MONTH_INDEX = 7;
 const FLU_PEAK_SEASON_START_MONTH = 8;
 const FLU_PEAK_SEASON_START_DAY = 1;
@@ -78,13 +86,16 @@ const buildHistoricalPeakGroundTruthTraces = ({
   groundTruth,
   showOtherGroundTruthSeasons,
 }) => {
-  if (!showOtherGroundTruthSeasons || !groundTruth?.["wk inc flu hosp"]) {
+  if (
+    !showOtherGroundTruthSeasons ||
+    !groundTruth?.[FLU_PEAK_OBSERVED_TARGET]
+  ) {
     return [];
   }
 
   const seasons = new Map();
   (groundTruth.dates || []).forEach((dateString, index) => {
-    const value = groundTruth["wk inc flu hosp"][index];
+    const value = groundTruth[FLU_PEAK_OBSERVED_TARGET][index];
     if (value === null || value === undefined || Number.isNaN(Number(value))) {
       return;
     }
@@ -149,6 +160,8 @@ const FluPeak = ({
   peaks,
   peakDates,
   peakModels,
+  surveillancePicker,
+  surveillanceTraces = NO_OVERLAYS,
   selectedModels,
   setSelectedModels,
   selectedDates,
@@ -208,45 +221,21 @@ const FluPeak = ({
     [peaks, selectedDates],
   );
 
-  const calculateYRange = useCallback((chartData, xRange) => {
-    if (!chartData?.length || !xRange) {
-      return null;
-    }
+  const {
+    meanTitle,
+    commonWindow,
+    transformY,
+    plottedOverlays,
+    overlays,
+    divisor,
+  } = useSurveillanceScale(
+    groundTruth,
+    FLU_PEAK_OBSERVED_TARGET,
+    surveillanceTraces,
+    normalizedChartScale,
+  );
 
-    let minY = Infinity;
-    let maxY = -Infinity;
-    const [startX, endX] = xRange;
-    const startDate = new Date(startX);
-    const endDate = new Date(endX);
-
-    chartData.forEach((trace) => {
-      if (!trace.x || !trace.y) return;
-
-      for (let index = 0; index < trace.x.length; index += 1) {
-        const pointDate = new Date(trace.x[index]);
-        if (pointDate < startDate || pointDate > endDate) {
-          continue;
-        }
-
-        const value = Number(trace.y[index]);
-        if (Number.isNaN(value)) {
-          continue;
-        }
-
-        minY = Math.min(minY, value);
-        maxY = Math.max(maxY, value);
-      }
-    });
-
-    if (minY === Infinity || maxY === -Infinity) {
-      return null;
-    }
-
-    const padding = maxY * (CHART_CONSTANTS.Y_AXIS_PADDING_PERCENT / 100);
-    return [Math.max(0, minY - padding), maxY + padding];
-  }, []);
-
-  const { plotData, rawYRange } = useMemo(() => {
+  const { plotData, rawYRange, observed, forecastTraces } = useMemo(() => {
     const traces = [];
 
     traces.push(
@@ -257,7 +246,8 @@ const FluPeak = ({
     );
 
     // Continuous ground truth data
-    const targetKey = "wk inc flu hosp";
+    const targetKey = FLU_PEAK_OBSERVED_TARGET;
+    const observedIndex = traces.length;
     if (groundTruth && groundTruth[targetKey] && groundTruth.dates) {
       const dates = [...groundTruth.dates];
       const values = [...groundTruth[targetKey]];
@@ -265,6 +255,7 @@ const FluPeak = ({
         traces.push({
           x: dates,
           y: values,
+          customdata: values,
           name: "Observed",
           type: "scatter",
           mode: "lines+markers",
@@ -279,12 +270,13 @@ const FluPeak = ({
           },
           hovertemplate:
             "<b>Observed</b><br>" +
-            "Hospitalizations: %{y}<br>" +
+            "Hospitalizations: %{customdata}<br>" +
             "Date: %{x}<extra></extra>",
         });
       }
     }
 
+    const peakStart = traces.length;
     // Model peak predictions data
     traces.push(
       ...buildPeakForecastTraces({
@@ -300,39 +292,26 @@ const FluPeak = ({
       }),
     );
 
-    const rawRange = getYRangeFromTraces(traces);
-
-    if (normalizedChartScale !== "sqrt" && normalizedChartScale !== "log2") {
-      return { plotData: traces, rawYRange: rawRange };
-    }
-
-    const scaledTraces = traces.map((trace) => {
-      if (!Array.isArray(trace.y)) return trace;
-      const originalY = trace.y;
-      const scaledY = originalY.map((value) =>
-        transformValueForScale(value, normalizedChartScale),
-      );
-      const nextTrace = { ...trace, y: scaledY };
-
-      if (trace.hovertemplate && trace.hovertemplate.includes("%{y}")) {
-        nextTrace.text = originalY.map((value) =>
-          Number(value).toLocaleString(),
-        );
-        nextTrace.hovertemplate = trace.hovertemplate.replace(
-          "%{y}",
-          "%{text}",
-        );
-      } else if (trace.hoverinfo && trace.hoverinfo.includes("y")) {
-        nextTrace.text = originalY.map(
-          (value) => `${trace.name}: ${Number(value).toLocaleString()}`,
-        );
-        nextTrace.hoverinfo = "text";
-      }
-
-      return nextTrace;
-    });
-
-    return { plotData: scaledTraces, rawYRange: rawRange };
+    const rawYRange = extendSurveillanceYRange(
+      getYRangeFromTraces(traces)?.map((value) => value / divisor),
+      overlays,
+    );
+    const forecastTraces = transformY
+      ? traces.map((trace) => ({ ...trace, y: trace.y.map(transformY) }))
+      : traces;
+    // Keep peak markers and interval whiskers above the surveillance lines.
+    const plotData = [
+      ...forecastTraces.slice(0, peakStart),
+      ...plottedOverlays,
+      ...forecastTraces.slice(peakStart),
+    ];
+    return {
+      plotData,
+      rawYRange,
+      observed:
+        observedIndex < peakStart ? forecastTraces[observedIndex] : null,
+      forecastTraces,
+    };
   }, [
     groundTruth,
     peaks,
@@ -345,7 +324,10 @@ const FluPeak = ({
     show80,
     show95,
     showOtherGroundTruthSeasons,
-    normalizedChartScale,
+    transformY,
+    divisor,
+    overlays,
+    plottedOverlays,
     colorScheme,
   ]);
 
@@ -364,7 +346,7 @@ const FluPeak = ({
     const lastDate = dateCandidates[dateCandidates.length - 1];
     let end = getFluPeakSeasonEndDate(lastDate);
     if (lastDate > end) end = lastDate;
-    plotData.forEach((trace) => {
+    forecastTraces.forEach((trace) => {
       if (trace.legendgroup === HISTORICAL_GROUND_TRUTH_LEGEND_GROUP) return;
       (trace.x || []).forEach((x) => {
         const date = typeof x === "string" ? x.slice(0, 10) : null;
@@ -375,7 +357,7 @@ const FluPeak = ({
     });
 
     return [dateCandidates[0], end];
-  }, [groundTruth, peakDates, plotData]);
+  }, [groundTruth, peakDates, forecastTraces]);
 
   // The current season, from its start through its end
   const defaultRange = useMemo(() => {
@@ -395,18 +377,33 @@ const FluPeak = ({
   }, [fullDataRange, groundTruth, peakDates]);
 
   const rangesliderRange = useMemo(
-    () => extendSliderRangeForHistoricalSeasons(fullDataRange, plotData),
-    [fullDataRange, plotData],
+    () =>
+      extendSurveillanceXRange(
+        extendSliderRangeForHistoricalSeasons(fullDataRange, forecastTraces),
+        plottedOverlays,
+      ),
+    [fullDataRange, forecastTraces, plottedOverlays],
   );
 
-  const displayedYRange = useMemo(() => {
-    const currentRange = xAxisRange || defaultRange;
-    if (!plotData.length || !currentRange) {
-      return null;
-    }
-
-    return calculateYRange(plotData, currentRange);
-  }, [plotData, xAxisRange, defaultRange, calculateYRange]);
+  const displayedYRange = useMemo(
+    () =>
+      forecastYRange(
+        plotData,
+        xAxisRange || defaultRange,
+        CHART_CONSTANTS.Y_AXIS_PADDING_PERCENT,
+        commonWindow,
+        observed,
+        plottedOverlays,
+      ),
+    [
+      plotData,
+      xAxisRange,
+      defaultRange,
+      commonWindow,
+      observed,
+      plottedOverlays,
+    ],
+  );
 
   const handlePlotUpdate = useCallback(
     (figure) => {
@@ -451,7 +448,7 @@ const FluPeak = ({
           scale: normalizedChartScale,
           rawRange: rawYRange,
           range: displayedYRange,
-          title: "Flu Hospitalizations",
+          title: meanTitle || "Flu Hospitalizations",
           formatValue: (value) => Number(value).toLocaleString(),
         }),
       },
@@ -487,6 +484,7 @@ const FluPeak = ({
     displayedYRange,
     normalizedChartScale,
     rawYRange,
+    meanTitle,
     showLegend,
   ]);
 
@@ -508,6 +506,7 @@ const FluPeak = ({
       </div>
       <Stack gap={2}>
         <ChartCaption forecastNote />
+        {surveillancePicker}
         <ModelSelector
           showDashedNote={false}
           models={peakModels}

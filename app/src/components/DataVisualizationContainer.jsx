@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Stack, Container, Title, Text } from "@mantine/core";
 import { useView } from "../hooks/useView";
 import { useEvaluation } from "../hooks/useEvaluation";
+import { FLU_PEAK_OBSERVED_TARGET } from "../utils/surveillanceOverlays";
 import { useSurveillanceOverlays } from "../hooks/useSurveillanceOverlays";
 import ChartHeader from "./ChartHeader";
 import SurveillanceOverlayPicker from "./SurveillanceOverlayPicker";
@@ -51,7 +52,10 @@ const DataVisualizationContainer = ({ disableSeo = false, aboveHeader }) => {
   } = useView();
   const { isEvaluation, isEveryPlace } = useEvaluation();
   const plotTarget =
-    selectedTarget || (viewType === "fludetailed" ? "wk inc flu hosp" : null);
+    viewType === "flu_peak"
+      ? FLU_PEAK_OBSERVED_TARGET
+      : selectedTarget ||
+        (viewType === "fludetailed" ? "wk inc flu hosp" : null);
   const surveillance = useSurveillanceOverlays(
     viewType,
     plotTarget,
