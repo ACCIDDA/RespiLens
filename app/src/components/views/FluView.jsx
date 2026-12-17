@@ -234,6 +234,8 @@ const FluView = ({
       <>
         <FluPeak
           data={data}
+          surveillancePicker={surveillancePicker}
+          surveillanceTraces={surveillanceTraces}
           peaks={peaks}
           peakDates={availablePeakDates}
           peakModels={availablePeakModels}

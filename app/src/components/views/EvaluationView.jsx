@@ -49,13 +49,16 @@ import { getModelColor } from "../../config/datasets";
 import {
   DEFAULT_MIN_SUBMITTED,
   METRICS,
+  addWeeks,
   evaluateModels,
   getDistance,
   getGradient,
   getRankLabels,
+  getTargetWeeks,
   selectForecasts,
 } from "../../utils/evaluation";
 
+// The last target weeks reported
 const SPANS = ["2", "4", "8"];
 
 const formatDate = (date) =>
@@ -550,14 +553,24 @@ const EvaluationView = ({ location }) => {
   const span = SPANS.includes(get("span")) ? get("span") : null;
   const pickDate = (key, fallback) =>
     dates.includes(get(key)) ? get(key) : fallback;
-  const from = span
-    ? dates[Math.max(0, dates.length - Number(span))]
-    : pickDate("from", dates[0]);
-  const to = span ? dates.at(-1) : pickDate("to", dates.at(-1));
-  const isWholeSeason = from === dates[0] && to === dates.at(-1);
-
   const horizons = (file?.horizons || []).map(String);
   const horizon = horizons.includes(get("horizon")) ? get("horizon") : null;
+  const targetWeeks = useMemo(() => (file ? getTargetWeeks(file) : []), [file]);
+  const weeks = useMemo(
+    () => (span ? targetWeeks.slice(-Number(span)) : null),
+    [span, targetWeeks],
+  );
+  // With a span, the dates of every forecast of its weeks
+  const spanDates =
+    weeks &&
+    dates.filter((date) =>
+      (horizon ? [horizon] : horizons).some((ahead) =>
+        weeks.includes(addWeeks(date, Number(ahead))),
+      ),
+    );
+  const from = spanDates ? spanDates[0] : pickDate("from", dates[0]);
+  const to = spanDates ? spanDates.at(-1) : pickDate("to", dates.at(-1));
+  const isWholeSeason = !span && from === dates[0] && to === dates.at(-1);
   // The US page averages over the states, as CDC does, or scores the national
   // forecast; a state's page scores that state. MetroCast averages over every
   // place, or scores the page's
@@ -591,6 +604,30 @@ const EvaluationView = ({ location }) => {
       ),
     [isMetrocast, file, placeNames],
   );
+  // MetroCast's places are states and, within them, cities and counties
+  const states = useMemo(
+    () =>
+      new Set(
+        (file?.locations || []).filter(
+          (id) => NSSP_STATE_NAME_TO_INFO[placeNames.get(id)],
+        ),
+      ),
+    [file, placeNames],
+  );
+  const hasLevels =
+    isEveryPlace && states.size > 0 && states.size < file.locations.length;
+  const level =
+    hasLevels && ["states", "local"].includes(get("level"))
+      ? get("level")
+      : null;
+  const places = useMemo(
+    () =>
+      level &&
+      new Set(
+        file.locations.filter((id) => states.has(id) === (level === "states")),
+      ),
+    [level, file, states],
+  );
   const minSubmitted = Math.min(
     100,
     Math.max(0, Number(get("min") ?? DEFAULT_MIN_SUBMITTED) || 0),
@@ -618,11 +655,13 @@ const EvaluationView = ({ location }) => {
       selectForecasts(file, {
         from,
         to,
+        weeks,
         horizon,
         location: place,
+        places,
         minSubmitted: minScored,
       }),
-    [file, from, to, horizon, place, minScored],
+    [file, from, to, weeks, horizon, place, places, minScored],
   );
   const rows = useMemo(
     () => (selection ? evaluateModels(selection) : []),
@@ -696,9 +735,12 @@ const EvaluationView = ({ location }) => {
       { total: "cumulative", average: "season-average" }[soFar],
     shown === "time" && isRank && !isTotal && "rank",
     METRICS[metric]?.label,
-    place || (isMetrocast ? "all-places" : "all-states"),
-    from,
-    from !== to && `to-${to}`,
+    place ||
+      { states: "states", local: "local-areas" }[level] ||
+      (isMetrocast ? "all-places" : "all-states"),
+    weeks && "weeks-ending",
+    weeks ? weeks[0] : from,
+    weeks ? `to-${weeks.at(-1)}` : from !== to && `to-${to}`,
     horizon && `horizon-${horizon}`,
     `min${minScored}`,
     shown === "heatmap" && FILTER_NAMES[listOptions.kind],
@@ -779,25 +821,27 @@ const EvaluationView = ({ location }) => {
             aria-label="Season"
           />
         </Control>
+        <Control label="Target weeks">
+          <SegmentedControl
+            size="xs"
+            data={[
+              ...SPANS.map((value) => ({ value, label: `Last ${value}` })),
+              { value: "season", label: "Season" },
+            ]}
+            // Nothing is highlighted for other dates
+            value={span || (isWholeSeason ? "season" : "")}
+            onChange={(value) =>
+              update({
+                span: value === "season" ? null : value,
+                from: null,
+                to: null,
+              })
+            }
+            aria-label="Target weeks"
+          />
+        </Control>
         <Control label="Forecast dates">
           <Group gap="xs">
-            <SegmentedControl
-              size="xs"
-              data={[
-                ...SPANS.map((value) => ({ value, label: `Last ${value}` })),
-                { value: "season", label: "Season" },
-              ]}
-              // Nothing is highlighted for other dates
-              value={span || (isWholeSeason ? "season" : "")}
-              onChange={(value) =>
-                update({
-                  span: value === "season" ? null : value,
-                  from: null,
-                  to: null,
-                })
-              }
-              aria-label="Forecast dates"
-            />
             <Select
               size="xs"
               w={130}
@@ -873,6 +917,23 @@ const EvaluationView = ({ location }) => {
             />
           </Control>
         )}
+        {hasLevels && (
+          <Control label="Average over">
+            <SegmentedControl
+              size="xs"
+              data={[
+                { value: "all", label: "All" },
+                { value: "states", label: "States" },
+                { value: "local", label: "Local areas" },
+              ]}
+              value={level || "all"}
+              onChange={(value) =>
+                update({ level: value === "all" ? null : value })
+              }
+              aria-label="Average over"
+            />
+          </Control>
+        )}
         <Control label={`Minimum submitted: ${sliderValue}% of forecasts`}>
           <Slider
             w={280}
@@ -920,8 +981,14 @@ const EvaluationView = ({ location }) => {
         </Reference>{" "}
         on forecast evaluation. As not all models forecast every date and
         location, the relative scores compare each pair of models on the
-        forecasts they both submitted. The absolute scores use all the forecasts
-        a model submitted.
+        forecasts they both submitted.{" "}
+        {file &&
+          `The baseline, which always scores 1, is ${file.baseline}${
+            forecastSpan === "4wk"
+              ? ""
+              : " (the hub's own baseline does not forecast beyond 4 weeks)"
+          }. `}
+        The absolute scores use all the forecasts a model submitted.
         <b>
           {" "}
           {forecastSpan === "4wk"
@@ -931,6 +998,14 @@ const EvaluationView = ({ location }) => {
         Selected models are highlighted in the heatmap and plotted over time,
         and the selection is carried to and from the forecast view.
       </Text>
+
+      {file?.excluded && (!place || file.excluded.includes(place)) && (
+        <Text size="sm">
+          {file.excluded.map((id) => placeNames.get(id) || id).join(", ")} is
+          not scored for this target and season because of issues with its
+          reported data, as in CDC&apos;s report.
+        </Text>
+      )}
 
       {!selection ? (
         <Center h={300}>
@@ -944,7 +1019,10 @@ const EvaluationView = ({ location }) => {
         <>
           <Text size="sm" c="dimmed" aria-live="polite">
             {listedRows.length} of {selection.modelCount} models, scored on{" "}
-            {selection.total.toLocaleString("en-US")} forecasts.
+            {selection.total.toLocaleString("en-US")} forecasts
+            {weeks &&
+              ` of the last ${weeks.length} target weeks reported, ending ${formatDate(weeks[0])} to ${formatDate(weeks.at(-1))}`}
+            .
           </Text>
           {isEveryPlace && !file.locations.includes("california") && (
             <Text size="sm">

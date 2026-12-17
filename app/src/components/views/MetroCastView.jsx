@@ -40,14 +40,16 @@ import {
 } from "../../utils/mapUtils";
 import { fetchJson, getDataPath } from "../../utils/paths";
 import { useAsyncData } from "../../hooks/useAsyncData";
-import { useSurveillanceSeries } from "../../hooks/useSurveillanceOverlays";
+import {
+  useSurveillanceSeries,
+  useSurveillanceScale,
+} from "../../hooks/useSurveillanceOverlays";
 import useQuantileForecastTraces from "../../hooks/useQuantileForecastTraces";
 import useForecastDateDrag from "../../hooks/useForecastDateDrag";
 import {
   getScaleYAxis,
   getYRangeFromTraces,
   normalizeChartScale,
-  transformValueForScale,
 } from "../../utils/scaleUtils";
 import { getVisiblePredictions } from "../../utils/forecastPredictions";
 import { extendSliderRangeForHistoricalSeasons } from "../../utils/forecastSeasons";
@@ -60,6 +62,7 @@ import {
 } from "../../utils/pendingForecasts";
 import { buildPeakForecastTraces } from "../../utils/peakForecastTraces";
 import {
+  forecastYRange,
   extendSurveillanceXRange,
   extendSurveillanceYRange,
 } from "../../utils/surveillanceOverlays";
@@ -276,40 +279,6 @@ export const MetroPlotCard = ({
     [getDefaultRange, lastForecastDate],
   );
 
-  const calculateYRange = useCallback(
-    (plotData, xRange) => {
-      if (!plotData?.length || !xRange || !selectedTarget) return null;
-      let minY = Infinity,
-        maxY = -Infinity;
-      const [startX, endX] = xRange;
-      const start = new Date(startX),
-        end = new Date(endX);
-
-      plotData.forEach((trace) => {
-        if (!trace.x || !trace.y) return;
-        for (let i = 0; i < trace.x.length; i++) {
-          const d = new Date(trace.x[i]);
-          if (d >= start && d <= end) {
-            const v = trace.y[i];
-            if (Number.isFinite(v)) {
-              minY = Math.min(minY, v);
-              maxY = Math.max(maxY, v);
-            }
-          }
-        }
-      });
-      if (minY === Infinity) return null;
-      const pad =
-        Math.max(Math.abs(minY), Math.abs(maxY)) *
-        (CHART_CONSTANTS.Y_AXIS_PADDING_PERCENT / 100);
-      const lower = minY - pad;
-      return lower === maxY + pad
-        ? null
-        : [minY < 0 ? lower : Math.max(0, lower), maxY + pad];
-    },
-    [selectedTarget],
-  );
-
   const showMedian = intervalVisibility?.median ?? true;
   const show50 = intervalVisibility?.ci50 ?? true;
   const show80 = intervalVisibility?.ci80 ?? true;
@@ -323,12 +292,19 @@ export const MetroPlotCard = ({
     [valueDecimals],
   );
 
-  const manualScaleTransform = useMemo(() => {
-    if (normalizedChartScale !== "sqrt" && normalizedChartScale !== "log2") {
-      return null;
-    }
-    return (value) => transformValueForScale(value, normalizedChartScale);
-  }, [normalizedChartScale]);
+  const {
+    meanTitle,
+    commonWindow,
+    transformY,
+    plottedOverlays,
+    overlays,
+    divisor,
+  } = useSurveillanceScale(
+    groundTruth,
+    selectedTarget,
+    surveillanceTraces,
+    normalizedChartScale,
+  );
 
   const includeLegendEntries = legendForExport || (showLegend && !isSmall);
   const {
@@ -363,8 +339,8 @@ export const MetroPlotCard = ({
     show95,
     showOtherGroundTruthSeasons,
     viewType: "metrocast_forecasts",
-    transformY: manualScaleTransform,
-    groundTruthHoverFormatter: manualScaleTransform ? formatValue : null,
+    transformY,
+    groundTruthHoverFormatter: transformY ? formatValue : null,
   });
 
   const showSampleModelLegend = includeLegendEntries && !hasForecastTraces;
@@ -504,17 +480,14 @@ export const MetroPlotCard = ({
   // Overlays use the same y-scale as the forecasts: samples below them,
   // peak markers and extra traces on top
   const plotData = useMemo(() => {
-    const above = [
-      ...peakTraces,
-      ...(extraTraces ?? []),
-      ...surveillanceTraces,
-    ];
-    if (!sampleTraces.length && !above.length) return projectionsData;
+    const above = [...peakTraces, ...(extraTraces ?? [])];
+    if (!sampleTraces.length && !above.length && !plottedOverlays.length)
+      return projectionsData;
     const scaleTraces = (traces) =>
-      manualScaleTransform
+      transformY
         ? traces.map((trace) => ({
             ...trace,
-            y: trace.y.map(manualScaleTransform),
+            y: trace.y.map(transformY),
           }))
         : traces;
     return [
@@ -522,6 +495,7 @@ export const MetroPlotCard = ({
       ...projectionsData,
       ...sampleLegendTraces,
       ...scaleTraces(above),
+      ...plottedOverlays,
     ];
   }, [
     projectionsData,
@@ -529,8 +503,8 @@ export const MetroPlotCard = ({
     sampleLegendTraces,
     peakTraces,
     extraTraces,
-    surveillanceTraces,
-    manualScaleTransform,
+    plottedOverlays,
+    transformY,
   ]);
 
   // Samples and peak whiskers can reach past the forecast bands (legend-only
@@ -552,14 +526,29 @@ export const MetroPlotCard = ({
         ]
       : (rawYRange ?? overlayYRange);
   const rawRange = extendSurveillanceYRange(
-    forecastRawRange,
-    surveillanceTraces,
+    forecastRawRange?.map((value) => value / divisor),
+    overlays,
   );
 
-  const yAxisRange = useMemo(() => {
-    const range = xAxisRange || defRange;
-    return calculateYRange(plotData, range);
-  }, [plotData, xAxisRange, defRange, calculateYRange]);
+  const yAxisRange = useMemo(
+    () =>
+      forecastYRange(
+        plotData,
+        xAxisRange || defRange,
+        CHART_CONSTANTS.Y_AXIS_PADDING_PERCENT,
+        commonWindow,
+        projectionsData[0],
+        plottedOverlays,
+      ),
+    [
+      plotData,
+      xAxisRange,
+      defRange,
+      commonWindow,
+      projectionsData,
+      plottedOverlays,
+    ],
+  );
 
   const hasForecasts =
     hasForecastTraces || peakTraces.length > 0 || sampleTraces.length > 0;
@@ -682,15 +671,21 @@ export const MetroPlotCard = ({
               range: yAxisRange,
               title: isSmall
                 ? undefined
-                : targetYAxisLabelMap[longName] ||
+                : meanTitle ||
+                  targetYAxisLabelMap[longName] ||
                   longName ||
                   selectedTarget ||
                   "Value",
-              formatValue: (value) =>
-                `${value.toFixed(valueDecimals)}${valueSuffix}`,
+              formatValue: meanTitle
+                ? undefined
+                : (value) => `${value.toFixed(valueDecimals)}${valueSuffix}`,
             }),
-            tickformat: isTransformedScale ? undefined : `.${valueDecimals}f`,
-            ticksuffix: isTransformedScale ? undefined : valueSuffix,
+            tickformat:
+              meanTitle || isTransformedScale
+                ? undefined
+                : `.${valueDecimals}f`,
+            ticksuffix:
+              meanTitle || isTransformedScale ? undefined : valueSuffix,
           },
           hovermode: isSmall ? false : "closest",
           hoverlabel: {

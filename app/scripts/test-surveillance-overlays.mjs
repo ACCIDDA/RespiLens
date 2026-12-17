@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { nhsnTargetsToColumnsMap } from "../src/utils/mapUtils.js";
 import {
+  divideByMean,
+  FLU_PEAK_OBSERVED_TARGET,
+  OVERLAY_VIEWS,
+  getSeriesUnit,
+  forecastYRange,
   getSurveillanceOptions,
   groupSurveillanceMeasures,
   makeSurveillanceTrace,
@@ -153,5 +159,120 @@ test("bed occupancy, capacity and ICU patients remain distinct", () => {
       "ICU bed capacity",
       "ICU bed occupancy",
     ],
+  );
+});
+
+test("mean mode includes every NHSN view measure and groups reporting by pathogen", () => {
+  const columns = Object.values(nhsnTargetsToColumnsMap).flat();
+  const series = {
+    dates,
+    ...Object.fromEntries(columns.map((name) => [name, [1]])),
+  };
+  const options = getSurveillanceOptions(
+    [{ ...sources[0], series }],
+    "mean",
+    {},
+  );
+  assert.deepEqual(
+    new Set(options.map((o) => o.seriesId)),
+    new Set(columns.map((name) => "NHSN:" + name)),
+  );
+  for (const [pathogen, label] of [
+    ["combined", "Number Hospitals Reporting Number of Inpatient Beds"],
+    ["flu", "Percent Hospitals Reporting Influenza Admissions"],
+    ["covid", "Number Hospitals Reporting COVID-19 Admissions"],
+    ["rsv", "Percent Hospitals Reporting RSV Admissions"],
+  ]) {
+    const groups = groupSurveillanceMeasures(options, pathogen);
+    assert.ok(
+      groups.some(
+        (group) =>
+          group.title.startsWith("Hospitals reporting") &&
+          group.items.some((item) => item.label === label),
+      ),
+    );
+  }
+});
+
+test("means use the common observed window and preserve gaps and hover values", () => {
+  const x = ["2026-01-03", "2026-01-10", "2026-01-17", "2026-01-24"];
+  const truth = { dates: x, target: [100, 2, 6, null] };
+  const trace = {
+    x,
+    y: [null, 10, 30, 100],
+    customdata: ["", "10%", "30%", "100%"],
+  };
+  const { divisor, overlays } = divideByMean(truth, "target", [
+    trace,
+    { x, y: [1, 0, 0, 2] },
+  ]);
+  assert.equal(divisor, 4);
+  assert.deepEqual(overlays[0].y, [null, 0.5, 1.5, 5]);
+  assert.deepEqual(overlays[1].y, [1, 0, 0, 2]);
+  assert.deepEqual(overlays[0].customdata, trace.customdata);
+  assert.equal(trace.y[1], 10);
+});
+
+test("disjoint series fall back to their individual full means", () => {
+  const { divisor, overlays } = divideByMean(
+    { dates, target: [12] },
+    "target",
+    [{ x: ["2025-01-04", "2025-01-11"], y: [1, 3] }],
+  );
+  assert.equal(divisor, 12);
+  assert.deepEqual(overlays[0].y, [0.5, 1.5]);
+});
+
+test("shared dates label the axis and fit history without clipping future forecasts", () => {
+  const dates = ["2026-01-03", "2026-01-10", "2026-01-17", "2026-01-24"];
+  const observed = { x: dates, y: [75, 1, 1, null] };
+  const { commonWindow, meanTitle, overlays } = divideByMean(
+    { dates, target: observed.y },
+    "target",
+    [{ x: dates, y: [null, 1, 3, 100] }],
+  );
+  assert.deepEqual(commonWindow, dates.slice(1, 3));
+  assert.equal(meanTitle, "Value ÷ mean over 2026-01-10 – 2026-01-17");
+  const forecast = { x: [dates[3]], y: [5] };
+  const fit = (range) =>
+    forecastYRange(
+      [observed, ...overlays, forecast],
+      range,
+      0,
+      commonWindow,
+      observed,
+      overlays,
+    );
+  assert.deepEqual(fit([dates[0], dates[3]]), [0, 5]);
+  assert.deepEqual(fit([dates[0], dates[2]]), [0, 1.5]);
+  assert.deepEqual(fit([dates[3], dates[3]]), [5, 50]);
+});
+
+test("Flu Peak uses weekly observations and keeps future peak intervals in range", () => {
+  assert.ok(OVERLAY_VIEWS.has("flu_peak"));
+  assert.equal(getSeriesUnit(FLU_PEAK_OBSERVED_TARGET), "count");
+  const x = ["2026-11-07", "2026-11-14"];
+  const { divisor, overlays, commonWindow } = divideByMean(
+    { dates: x, "wk inc flu hosp": [10, 30] },
+    FLU_PEAK_OBSERVED_TARGET,
+    [{ x, y: [2, 6] }],
+  );
+  assert.equal(divisor, 20);
+  const observed = { x, y: [0.5, 1.5] };
+  const size = {
+    x: ["2027-01-09", "2027-01-09"],
+    y: [40 / divisor, 160 / divisor],
+  };
+  const timing = { x: ["2026-12-19", "2027-02-06"], y: [4, 4] };
+  assert.deepEqual(
+    forecastYRange(
+      [observed, ...overlays, size, timing],
+      ["2026-08-01", "2027-06-30"],
+      0,
+      commonWindow,
+      observed,
+      overlays,
+    ),
+    [0, 8],
   );
 });

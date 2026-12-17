@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useSurveillanceScale } from "../hooks/useSurveillanceOverlays";
+import { useMemo, useRef, useCallback } from "react";
 import { usePersistentXRange } from "../hooks/usePersistentXRange";
 import { useMantineColorScheme, Stack, Text, Box, Center } from "@mantine/core";
 import Plot from "react-plotly.js";
@@ -18,14 +19,9 @@ import {
 import { targetDisplayNameMap, targetYAxisLabelMap } from "../utils/mapUtils";
 import useQuantileForecastTraces from "../hooks/useQuantileForecastTraces";
 import useForecastDateDrag from "../hooks/useForecastDateDrag";
-import {
-  getScaleYAxis,
-  normalizeChartScale,
-  transformValueForScale,
-} from "../utils/scaleUtils";
+import { getScaleYAxis, normalizeChartScale } from "../utils/scaleUtils";
 import { useView } from "../hooks/useView";
 import { useChartReset } from "../hooks/useChartReset";
-import { getOfficialModels } from "../utils/forecastleScoring";
 import {
   extendSliderRangeForHistoricalSeasons,
   getEarliestGroundTruthSeasonStartDate,
@@ -36,18 +32,12 @@ import { copyRange, getRelayoutXRange } from "../utils/plotRange";
 import ChartCaption from "./ChartCaption";
 import { getPendingModels } from "../utils/pendingForecasts";
 import {
+  forecastYRange,
   extendSurveillanceXRange,
   extendSurveillanceYRange,
 } from "../utils/surveillanceOverlays";
 
 const NO_OVERLAYS = [];
-
-const FORECAST_DATASET_KEYS_BY_VIEW = {
-  fludetailed: "flusight",
-  flu_forecasts: "flusight",
-  rsv_forecasts: "rsv",
-  covid_forecasts: "covid19",
-};
 
 const ForecastPlotView = ({
   data,
@@ -68,7 +58,6 @@ const ForecastPlotView = ({
   layoutOverrides = null,
   groundTruthValueFormat = "%{y}",
 }) => {
-  const [yAxisRange, setYAxisRange] = useState(null);
   const plotRef = useRef(null);
   const { colorScheme } = useMantineColorScheme();
   const {
@@ -97,59 +86,20 @@ const ForecastPlotView = ({
   const show50 = intervalVisibility?.ci50 ?? true;
   const show80 = intervalVisibility?.ci80 ?? true;
   const show95 = intervalVisibility?.ci95 ?? true;
-  const baselineModelName =
-    getOfficialModels(FORECAST_DATASET_KEYS_BY_VIEW[viewType]).baseline || null;
   const normalizedChartScale = normalizeChartScale(chartScale);
 
-  const manualScaleTransform = useMemo(() => {
-    if (normalizedChartScale !== "sqrt" && normalizedChartScale !== "log2") {
-      return null;
-    }
-    return (value) => transformValueForScale(value, normalizedChartScale);
-  }, [normalizedChartScale]);
-
-  const calculateYRange = useCallback(
-    (chartData, xRange) => {
-      if (
-        !chartData ||
-        !xRange ||
-        !Array.isArray(chartData) ||
-        chartData.length === 0 ||
-        !resolvedForecastTarget
-      )
-        return null;
-      let minY = Infinity;
-      let maxY = -Infinity;
-      const [startX, endX] = xRange;
-      const startDate = new Date(startX);
-      const endDate = new Date(endX);
-
-      chartData.forEach((trace) => {
-        if (!trace.x || !trace.y) return;
-
-        for (let i = 0; i < trace.x.length; i++) {
-          const pointDate = new Date(trace.x[i]);
-          if (pointDate >= startDate && pointDate <= endDate) {
-            const value = trace.y[i];
-            if (Number.isFinite(value)) {
-              minY = Math.min(minY, value);
-              maxY = Math.max(maxY, value);
-            }
-          }
-        }
-      });
-      if (minY !== Infinity && maxY !== -Infinity) {
-        const padding =
-          Math.max(Math.abs(minY), Math.abs(maxY)) *
-          (CHART_CONSTANTS.Y_AXIS_PADDING_PERCENT / 100);
-        const rangeMin =
-          minY < 0 ? minY - padding : Math.max(0, minY - padding);
-        if (rangeMin === maxY + padding) return null;
-        return [rangeMin, maxY + padding];
-      }
-      return null;
-    },
-    [resolvedForecastTarget],
+  const {
+    meanTitle,
+    commonWindow,
+    transformY,
+    plottedOverlays,
+    overlays,
+    divisor,
+  } = useSurveillanceScale(
+    groundTruth,
+    resolvedForecastTarget,
+    surveillanceTraces,
+    normalizedChartScale,
   );
 
   const {
@@ -180,9 +130,8 @@ const ForecastPlotView = ({
     show95,
     showOtherGroundTruthSeasons,
     viewType,
-    transformY: manualScaleTransform,
-    baselineModelName,
-    groundTruthHoverFormatter: manualScaleTransform
+    transformY,
+    groundTruthHoverFormatter: transformY
       ? (value) =>
           groundTruthValueFormat.includes(":.2f")
             ? Number(value).toFixed(2)
@@ -200,19 +149,20 @@ const ForecastPlotView = ({
     return Array.isArray(extraTraces) ? extraTraces : [];
   }, [extraTraces, projectionsData]);
 
-  const mainTraces = useMemo(() => {
-    if (!surveillanceTraces.length) return projectionsData;
-    const overlays = manualScaleTransform
-      ? surveillanceTraces.map((trace) => ({
-          ...trace,
-          y: trace.y.map(manualScaleTransform),
-        }))
-      : surveillanceTraces;
-    return [...projectionsData, ...overlays];
-  }, [projectionsData, surveillanceTraces, manualScaleTransform]);
+  const mainTraces = useMemo(
+    () =>
+      plottedOverlays.length
+        ? [...projectionsData, ...plottedOverlays]
+        : projectionsData,
+    [projectionsData, plottedOverlays],
+  );
   const chartYRange = useMemo(
-    () => extendSurveillanceYRange(rawYRange, surveillanceTraces),
-    [rawYRange, surveillanceTraces],
+    () =>
+      extendSurveillanceYRange(
+        rawYRange?.map((value) => value / divisor),
+        overlays,
+      ),
+    [rawYRange, divisor, overlays],
   );
 
   const finalTraces = useMemo(() => {
@@ -265,15 +215,25 @@ const ForecastPlotView = ({
 
   useChartReset(() => setXAxisRange(null));
 
-  useEffect(() => {
-    const currentXRange = xAxisRange || defaultRange;
-    if (mainTraces.length > 0 && currentXRange) {
-      const initialYRange = calculateYRange(mainTraces, currentXRange);
-      setYAxisRange(initialYRange);
-    } else {
-      setYAxisRange(null);
-    }
-  }, [mainTraces, xAxisRange, defaultRange, calculateYRange]);
+  const yAxisRange = useMemo(
+    () =>
+      forecastYRange(
+        mainTraces,
+        xAxisRange || defaultRange,
+        CHART_CONSTANTS.Y_AXIS_PADDING_PERCENT,
+        commonWindow,
+        projectionsData[0],
+        plottedOverlays,
+      ),
+    [
+      mainTraces,
+      xAxisRange,
+      defaultRange,
+      commonWindow,
+      projectionsData,
+      plottedOverlays,
+    ],
+  );
 
   const handlePlotUpdate = useCallback(
     (figure) => {
@@ -370,6 +330,7 @@ const ForecastPlotView = ({
           rawRange: chartYRange,
           range: yAxisRange,
           title:
+            meanTitle ||
             targetYAxisLabelMap[longName] ||
             longName ||
             resolvedDisplayTarget ||
@@ -398,6 +359,7 @@ const ForecastPlotView = ({
     layoutOverrides,
     normalizedChartScale,
     chartYRange,
+    meanTitle,
     surveillanceTraces,
     showLegend,
     seasonDividerShapes,

@@ -69,7 +69,11 @@ export const ScoresOverTime = ({
   const isPercent = METRICS[metric].isPercent && !isRank && !isTotal;
   const reference = isRatio ? 1 : isPercent ? nominal : null;
 
-  const { groups: dates, values: scores } = useMemo(
+  const {
+    groups: dates,
+    values: scores,
+    isPartial,
+  } = useMemo(
     () => scoreBy(selection, by, metric, { wholeSeason: true, soFar }),
     [selection, by, metric, soFar],
   );
@@ -109,7 +113,13 @@ export const ScoresOverTime = ({
             type: "scatter",
             mode: "lines+markers",
             line: { color, width: 2, dash: dashed ? "dash" : "solid" },
-            marker: { color, size: 7, symbol: marker },
+            marker: {
+              color,
+              size: 7,
+              symbol: (start ? [false, ...isPartial] : isPartial).map(
+                (partial) => `${marker || "circle"}${partial ? "-open" : ""}`,
+              ),
+            },
             customdata: counts,
             hovertemplate: `<b>${model}</b><br>%{x|%b %-d, %Y}: ${isRank ? "rank %{y} of %{customdata}" : `%{y:${isTotal ? ".4~g" : ".3~g"}}${isPercent ? "%" : ""}`}<extra></extra>`,
           };
@@ -118,6 +128,7 @@ export const ScoresOverTime = ({
       selectedModels,
       values,
       counts,
+      isPartial,
       isRank,
       isTotal,
       isPercent,
@@ -127,7 +138,7 @@ export const ScoresOverTime = ({
   );
 
   const [range, setRange] = usePersistentXRange(
-    `${viewType}:evaluation:${by}:${file.dates[0]}:${options.from}:${options.to}`,
+    `${viewType}:evaluation:${by}:${file.dates[0]}:${options.from}:${options.to}:${options.weeks?.length}`,
   );
   useChartReset(() => setRange(null));
   // A target end date can be weeks after its forecast's, if already reported
@@ -135,10 +146,31 @@ export const ScoresOverTime = ({
     by === "target" ? 7 * Number(options.horizon ?? file.horizons.at(-1)) : 0;
   const getLastDate = (date) =>
     [shiftDateStringByDays(date, daysAhead), dates.at(-1) ?? date].sort()[0];
+  const isByWeek = by === "target" && options.weeks;
   const shownRange = range || [
-    shiftDateStringByDays(options.from, isTotal ? -11 : -4),
-    shiftDateStringByDays(getLastDate(options.to), 4),
+    shiftDateStringByDays(
+      isByWeek ? options.weeks[0] : options.from,
+      isTotal ? -11 : -4,
+    ),
+    shiftDateStringByDays(
+      isByWeek ? options.weeks.at(-1) : getLastDate(options.to),
+      4,
+    ),
   ];
+  // Explains the hollow markers, in the downloaded image too
+  const partialKey = {
+    x: [null],
+    y: [null],
+    name: "Hollow: not all horizons scored",
+    type: "scatter",
+    mode: "markers",
+    marker: {
+      color: getChartInk(colorScheme).soft,
+      size: 7,
+      symbol: "circle-open",
+    },
+    hoverinfo: "skip",
+  };
 
   const prefix = { total: "Cumulative ", average: "Season average " }[soFar];
   const yTitle =
@@ -219,7 +251,7 @@ export const ScoresOverTime = ({
       <Plot
         useResizeHandler
         style={{ width: "100%", height: "100%" }}
-        data={traces}
+        data={isPartial.includes(true) ? [...traces, partialKey] : traces}
         layout={layout}
         config={PLOT_CONFIG}
         onRelayout={(event) => {
@@ -284,7 +316,7 @@ export const ScoreHeatmap = ({
 }) => {
   const { colorScheme } = useMantineColorScheme();
   const { file } = selection;
-  const { groups, values } = useMemo(() => {
+  const { groups, values, isPartial } = useMemo(() => {
     const scores = scoreBy(selection, by, metric);
     if (by !== "place" || !placeLabels.size) return scores;
     // In the labels' order: each state, then its places
@@ -294,6 +326,7 @@ export const ScoreHeatmap = ({
       .sort((a, b) => labels[a].localeCompare(labels[b]));
     return {
       groups: order.map((i) => scores.groups[i]),
+      isPartial: order.map((i) => scores.isPartial[i]),
       values: new Map(
         [...scores.values].map(([model, row]) => [
           model,
@@ -304,10 +337,8 @@ export const ScoreHeatmap = ({
   }, [selection, by, metric, placeLabels]);
   const { label, relative, isPercent, nominal } = METRICS[metric];
   const isBias = metric === "bias";
-  // Relative to the baseline, it is 1 everywhere
-  const rows = models.filter((model) => !relative || model !== file.baseline);
   const names = groups.map((group) => formatGroup(group, by, placeNames));
-  const scores = rows.map((model) => values.get(model));
+  const scores = models.map((model) => values.get(model));
   const heat = getHeat(metric, scores);
   const gradient = getGradient(heat.flat());
   const maxBias = Math.max(Math.abs(gradient.min), Math.abs(gradient.max));
@@ -315,20 +346,18 @@ export const ScoreHeatmap = ({
     ? [-maxBias, maxBias]
     : [gradient.min, gradient.max];
   const colors = isBias ? BIAS_COLORS : SCORE_COLORS;
-  // Among the models listed, the baseline too
   const ranksByGroup = groups.map((_, i) =>
     getRankLabels(
       models.map((model) => getDistance(metric, values.get(model)[i])),
     ),
   );
-  const ranks = rows.map((model) =>
-    ranksByGroup.map((rank) => rank[models.indexOf(model)]),
-  );
   // State codes and city slugs are short enough for the axis
   const ticks =
     by === "place"
       ? groups.map((group) => placeLabels.get(group) || group)
-      : names;
+      : names.map((name, i) =>
+          by !== "horizon" && isPartial[i] ? `${name}*` : name,
+        );
   // Between one state's MetroCast places and the next's
   const getState = (label) => label.split(" · ")[0];
   const stateStarts =
@@ -365,25 +394,30 @@ export const ScoreHeatmap = ({
           )}
         </Group>
       )}
+      {["date", "target"].includes(by) && isPartial.includes(true) && (
+        <Text size="xs" c="dimmed">
+          * Not all horizons scored
+        </Text>
+      )}
       <ScrollArea type="auto">
         <Plot
           useResizeHandler
           style={{
             width: "100%",
             minWidth: 240 + groups.length * (hasValues ? 34 : 15),
-            height: 90 + rows.length * 20 + (groups.length > 60 ? 60 : 0),
+            height: 90 + models.length * 20 + (groups.length > 60 ? 60 : 0),
           }}
           data={[
             {
               type: "heatmap",
               x: groups.map((_, i) => i),
-              y: rows.map((_, i) => i),
+              y: models.map((_, i) => i),
               z: heat.map((row) =>
                 row.map((v) => (Number.isFinite(v) ? v : null)),
               ),
               text: scores.map((row) => row.map((v) => formatScore(metric, v))),
-              customdata: rows.map((model, m) =>
-                names.map((name, i) => [model, name, ranks[m][i]]),
+              customdata: models.map((model, m) =>
+                names.map((name, i) => [model, name, ranksByGroup[i][m]]),
               ),
               texttemplate: hasValues ? "%{text}" : undefined,
               hovertemplate: `<b>%{customdata[0]}</b><br>%{customdata[1]}<br>${label}: %{text}<br>Rank: %{customdata[2]}<extra></extra>`,
@@ -410,7 +444,7 @@ export const ScoreHeatmap = ({
                 y1: 1,
                 line: { color: getChartInk(colorScheme).soft, width: 1 },
               })),
-              ...rows.flatMap((model, i) =>
+              ...models.flatMap((model, i) =>
                 highlighted.includes(model)
                   ? {
                       type: "rect",
@@ -441,8 +475,8 @@ export const ScoreHeatmap = ({
               showline: false,
               showgrid: false,
               ticks: "",
-              tickvals: rows.map((_, i) => i),
-              ticktext: rows.map((model) => {
+              tickvals: models.map((_, i) => i),
+              ticktext: models.map((model) => {
                 const name =
                   model === file.ensemble ? `<b>${model}</b>` : model;
                 return highlighted.includes(model)

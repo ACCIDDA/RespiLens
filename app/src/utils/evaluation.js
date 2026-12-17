@@ -167,10 +167,32 @@ const relativeScores = (scores, models, cells, baselineIndex) => {
   return logMeans.map((value) => Math.exp(value - logMeans[baselineIndex]));
 };
 
+export const addWeeks = (date, weeks) =>
+  new Date(Date.parse(date) + weeks * 7 * 86400000).toISOString().slice(0, 10);
+
+/** The weeks with scored forecasts, by target end date. */
+export const getTargetWeeks = (file) => {
+  const { models, dates, horizons, locations, wis } = file;
+  const size = getSize(file);
+  const weeks = new Set();
+  dates.forEach((date, d) =>
+    horizons.forEach((horizon, h) => {
+      const week = addWeeks(date, horizon);
+      if (weeks.has(week)) return;
+      const start = (d * horizons.length + h) * locations.length;
+      const isScored = models.some((_, m) =>
+        locations.some((_, l) => wis[m * size + start + l] !== null),
+      );
+      if (isScored) weeks.add(week);
+    }),
+  );
+  return [...weeks].sort();
+};
+
 // The forecasts at least one model made: by default, those that can be scored
 const getCells = (
   file,
-  { from, to, only, horizon, location },
+  { from, to, only, weeks, horizon, location, places },
   isMade = (at) => file.wis[at] !== null,
 ) => {
   const { models, dates, horizons, locations } = file;
@@ -180,8 +202,10 @@ const getCells = (
     if (date < from || date > to || (only && !only.includes(date))) return;
     horizons.forEach((h, i) => {
       if (horizon !== null && String(h) !== horizon) return;
+      if (weeks && !weeks.includes(addWeeks(date, h))) return;
       locations.forEach((place, l) => {
         if (location ? place !== location : place === "US") return;
+        if (!location && places && !places.has(place)) return;
         const cell = (d * horizons.length + i) * locations.length + l;
         if (models.some((_, m) => isMade(m * size + cell))) cells.push(cell);
       });
@@ -197,8 +221,10 @@ const getCells = (
  * @param {string} options.from - First reference date
  * @param {string} options.to - Last reference date
  * @param {string[]} [options.only] - Of those, only these reference dates
+ * @param {string[]|null} [options.weeks] - Only forecasts of these weeks (target end dates)
  * @param {string|null} options.horizon - One horizon, or null for all
  * @param {string|null} options.location - One location, or null for every jurisdiction (not the US)
+ * @param {Set<string>|null} [options.places] - Without a location, only these
  * @param {number} options.minSubmitted - Leave out models with a lower % of forecasts submitted
  */
 export const selectForecasts = (file, options) => {
@@ -234,7 +260,12 @@ export const selectForecasts = (file, options) => {
     getSeasonCells: (isMade) =>
       getCells(
         file,
-        { ...options, from: file.dates[0], to: file.dates.at(-1) },
+        {
+          ...options,
+          from: file.dates[0],
+          to: file.dates.at(-1),
+          weeks: null,
+        },
         isMade,
       ),
     isSubmitted,
@@ -304,9 +335,6 @@ export const evaluateModels = (selection) => {
   });
 };
 
-const addWeeks = (date, weeks) =>
-  new Date(Date.parse(date) + weeks * 7 * 86400000).toISOString().slice(0, 10);
-
 /**
  * One metric per included model and forecast date, target end date, horizon or place.
  * @param {Object} selection - From selectForecasts
@@ -317,7 +345,8 @@ const addWeeks = (date, weeks) =>
  * @param {"total"|"average"|null} [over.soFar] - By date or target, for the forecasts from the first date picked: the running total of
  *   each date's score (for coverage, and submissions, of the number of forecasts), or the score over all the
  *   forecasts so far, which ends at the table's
- * @returns {{groups: string[], values: Map<string, (number|null)[]>}} values per model, in groups' order
+ * @returns {{groups: string[], values: Map<string, (number|null)[]>, isPartial: boolean[]}} values per model, in
+ *   groups' order, and the groups where some horizons have no forecast to score (yet)
  */
 export const scoreBy = (
   selection,
@@ -344,29 +373,40 @@ export const scoreBy = (
   const targetDates = file.dates.map((date) =>
     file.horizons.map((horizon) => addWeeks(date, horizon)),
   );
+  const getTargetDate = (cell) => {
+    const index = Math.floor(cell / places);
+    const horizons = file.horizons.length;
+    return targetDates[Math.floor(index / horizons)][index % horizons];
+  };
   const getGroup = {
     date: getDate,
-    target: (cell) => {
-      const index = Math.floor(cell / places);
-      const horizons = file.horizons.length;
-      return targetDates[Math.floor(index / horizons)][index % horizons];
-    },
+    target: getTargetDate,
     horizon: (cell) => String(getHorizon(cell)),
     place: (cell) => file.locations[cell % places],
   }[by];
 
+  const { from, weeks, horizon } = selection.options;
   const cellsByGroup = new Map();
   const cells = wholeSeason
     ? selection.getSeasonCells(isSubmission ? selection.isSubmitted : undefined)
     : selection.cells;
   for (const cell of cells) {
-    if (soFar && getDate(cell) < selection.options.from) continue;
+    if (
+      soFar &&
+      (weeks ? getTargetDate(cell) < weeks[0] : getDate(cell) < from)
+    )
+      continue;
     const group = getGroup(cell);
     if (!cellsByGroup.has(group)) cellsByGroup.set(group, []);
     cellsByGroup.get(group).push(cell);
   }
   const groups = [...cellsByGroup.keys()].sort(
     by === "horizon" ? (a, b) => a - b : undefined,
+  );
+  const isPartial = groups.map(
+    (group) =>
+      new Set(cellsByGroup.get(group).map(getHorizon)).size <
+      (horizon === null ? file.horizons.length : 1),
   );
   if (soFar === "average")
     groups.reduce((before, group) => {
@@ -406,5 +446,5 @@ export const scoreBy = (
         if (value !== null) row[i] = total += value;
       });
     });
-  return { groups, values };
+  return { groups, values, isPartial };
 };
