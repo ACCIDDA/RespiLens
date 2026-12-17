@@ -717,7 +717,7 @@ export const ViewProvider = ({ children }) => {
     }
   }, [loading, availableTargets, selectedTarget]);
 
-  const getLocationUrl = (newLocation) => {
+  const getLocationUrl = (newLocation, params = searchParams) => {
     const currentDataset = urlManager.getDatasetFromView(viewType);
     return buildForecastUrl({
       viewType,
@@ -728,15 +728,15 @@ export const ViewProvider = ({ children }) => {
         newLocation ||
         currentDataset?.defaultLocation ||
         APP_CONFIG.defaultLocation,
-      searchParams,
+      searchParams: params,
       isEvaluation: isEvaluationPathname(location.pathname),
     });
   };
 
-  const handleLocationSelect = (newLocation, county = null) => {
+  const handleLocationSelect = (newLocation, county = null, params) => {
     setLocationMessage(null);
     setNsspCounty(county);
-    const nextUrl = getLocationUrl(newLocation);
+    const nextUrl = getLocationUrl(newLocation, params);
     navigate(nextUrl, { replace: true });
     setSelectedLocation(newLocation);
   };

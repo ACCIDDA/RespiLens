@@ -35,6 +35,8 @@ import { useEvaluationFile } from "../../hooks/useEvaluationFile";
 import { useModelListOptions } from "../../hooks/useModelListOptions";
 import { useView } from "../../hooks/useView";
 import { downloadChartPng } from "../../utils/downloadChartPng";
+import { METROCAST_SUBLOCATION_TO_STATE_URL } from "../../utils/forecastRoutes";
+import { NSSP_STATE_NAME_TO_INFO } from "../../utils/nsspGeo";
 import { isEnsembleEligible, isModelListed } from "../../utils/modelInfo";
 import { getModelColor } from "../../config/datasets";
 import {
@@ -101,10 +103,14 @@ const WisParts = ({ row }) => {
           borderRadius: 2,
         }}
       >
+        {/* Shares, as flex values that sum to less than 1 don't fill the bar */}
         {WIS_PARTS.map(({ key, color }) => (
           <div
             key={key}
-            style={{ flex: `${row[key]} 0 0`, background: color }}
+            style={{
+              flex: `${(100 * row[key]) / row.wis || 0} 0 0`,
+              background: color,
+            }}
           />
         ))}
       </div>
@@ -552,6 +558,21 @@ const EvaluationView = ({ location }) => {
       ),
     [metadata],
   );
+  // MetroCast places with their state first: "CO", "CO · denver"
+  const placeLabels = useMemo(
+    () =>
+      new Map(
+        (isMetrocast ? file?.locations || [] : []).map((id) => {
+          const name = placeNames.get(id);
+          const state = NSSP_STATE_NAME_TO_INFO[name]?.abbreviation;
+          const parent =
+            METROCAST_SUBLOCATION_TO_STATE_URL[id] ||
+            name?.match(/, ([A-Z]{2})$/)?.[1];
+          return [id, state || (parent ? `${parent} · ${id}` : id)];
+        }),
+      ),
+    [isMetrocast, file, placeNames],
+  );
   const minSubmitted = Math.min(
     100,
     Math.max(0, Number(get("min") ?? DEFAULT_MIN_SUBMITTED) || 0),
@@ -812,7 +833,9 @@ const EvaluationView = ({ location }) => {
               ]}
               value={place ? "one" : "every"}
               onChange={(value) =>
-                update({ place: value === "every" ? null : value })
+                update({
+                  place: value === "every" && !isMetrocast ? null : value,
+                })
               }
               aria-label="Places"
             />
@@ -1003,6 +1026,7 @@ const EvaluationView = ({ location }) => {
                     )
                     .map(({ model }) => model)}
                   placeNames={placeNames}
+                  placeLabels={placeLabels}
                 />
               )}
             </div>

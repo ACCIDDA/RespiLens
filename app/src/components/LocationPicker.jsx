@@ -1,8 +1,12 @@
+import { useSearchParams } from "react-router-dom";
 import { Text } from "@mantine/core";
+import { useEvaluation } from "../hooks/useEvaluation";
 import { useView } from "../hooks/useView";
 import { useLocationOptions } from "../hooks/useLocationOptions";
 import { getNsspTopLevelLocation } from "../utils/nsspGeo";
 import InlinePicker from "./InlinePicker";
+
+const EVERY_PLACE = "every";
 
 const displayName = (location) =>
   location.abbreviation === "US" ? "United States" : location.location_name;
@@ -10,7 +14,8 @@ const displayName = (location) =>
 // The page's location picker: L opens it, ArrowUp / ArrowDown step to the
 // previous / next location in its order. On MetroCast and NSSP it picks
 // the state; a second picker (MetroCityPicker, NsspCountyPicker) picks
-// within it and takes the arrows first.
+// within it and takes the arrows first. MetroCast's evaluation can also be
+// over every place.
 const LocationPicker = () => {
   const { selectedLocation, handleLocationSelect, viewType, currentDataset } =
     useView();
@@ -19,7 +24,11 @@ const LocationPicker = () => {
     currentDataset,
   );
 
+  const { isEvaluation, isEveryPlace, updateSettings } = useEvaluation();
+  const [params] = useSearchParams();
+
   const isMetro = viewType === "metrocast_forecasts";
+  const hasEveryPlace = isMetro && isEvaluation;
   const current = locations.find(
     (location) => location.abbreviation === selectedLocation,
   );
@@ -34,12 +43,26 @@ const LocationPicker = () => {
       value: location.abbreviation,
       label: displayName(location),
     }));
+  if (hasEveryPlace)
+    data.unshift({ value: EVERY_PLACE, label: "all MetroCast places" });
+
+  const handleChange = (value) => {
+    if (value === EVERY_PLACE) {
+      updateSettings({ place: EVERY_PLACE });
+    } else if (hasEveryPlace) {
+      const next = new URLSearchParams(params);
+      next.set("eval_place", "one");
+      handleLocationSelect(value, null, next);
+    } else {
+      handleLocationSelect(value);
+    }
+  };
 
   return (
     <InlinePicker
-      value={selected}
+      value={isEveryPlace ? EVERY_PLACE : selected}
       data={data}
-      onChange={handleLocationSelect}
+      onChange={handleChange}
       searchable
       shortcut="l"
       shortcutLabel={isMetro ? "Change state" : "Change location"}

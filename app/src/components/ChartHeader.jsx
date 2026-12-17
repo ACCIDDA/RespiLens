@@ -103,14 +103,10 @@ const ChartHeader = ({ onShare, shareCopied, onDownload, onResetView }) => {
           <Text span inherit c="dimmed" fw={400}>
             in
           </Text>{" "}
-          {isEveryPlace ? (
-            "all MetroCast places"
-          ) : (
-            <>
-              <LocationPicker />
-              {viewType === "nsspall" && <NsspCountyPicker />}
-              {viewType === "metrocast_forecasts" && <MetroCityPicker />}
-            </>
+          <LocationPicker />
+          {viewType === "nsspall" && <NsspCountyPicker />}
+          {viewType === "metrocast_forecasts" && !isEveryPlace && (
+            <MetroCityPicker />
           )}
         </Title>
 

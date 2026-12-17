@@ -208,13 +208,28 @@ export const ScoreHeatmap = ({
   highlighted,
   models,
   placeNames,
+  placeLabels,
 }) => {
   const { colorScheme } = useMantineColorScheme();
   const { file } = selection;
-  const { groups, values } = useMemo(
-    () => scoreBy(selection, by, metric),
-    [selection, by, metric],
-  );
+  const { groups, values } = useMemo(() => {
+    const scores = scoreBy(selection, by, metric);
+    if (by !== "place" || !placeLabels.size) return scores;
+    // In the labels' order: each state, then its places
+    const labels = scores.groups.map((group) => placeLabels.get(group));
+    const order = labels
+      .map((_, i) => i)
+      .sort((a, b) => labels[a].localeCompare(labels[b]));
+    return {
+      groups: order.map((i) => scores.groups[i]),
+      values: new Map(
+        [...scores.values].map(([model, row]) => [
+          model,
+          order.map((i) => row[i]),
+        ]),
+      ),
+    };
+  }, [selection, by, metric, placeLabels]);
   // The baseline is 1 everywhere
   const rows = models.filter((model) => model !== file.baseline);
   const names = groups.map((group) => formatGroup(group, by, placeNames));
@@ -230,7 +245,18 @@ export const ScoreHeatmap = ({
     ranksByGroup.map((rank) => rank[models.indexOf(model)]),
   );
   // State codes and city slugs are short enough for the axis
-  const ticks = by === "place" ? groups : names;
+  const ticks =
+    by === "place"
+      ? groups.map((group) => placeLabels.get(group) || group)
+      : names;
+  // Between one state's MetroCast places and the next's
+  const getState = (label) => label.split(" · ")[0];
+  const stateStarts =
+    by === "place" && placeLabels.size
+      ? ticks.flatMap((label, i) =>
+          i && getState(label) !== getState(ticks[i - 1]) ? i : [],
+        )
+      : [];
 
   const base = getBaseChartLayout(colorScheme);
   return (
@@ -278,19 +304,30 @@ export const ScoreHeatmap = ({
             ...base,
             dragmode: false,
             margin: { l: 60, r: 20, t: 40, b: 10 },
-            shapes: rows.flatMap((model, i) =>
-              highlighted.includes(model)
-                ? {
-                    type: "rect",
-                    xref: "paper",
-                    x0: 0,
-                    x1: 1,
-                    y0: i - 0.5,
-                    y1: i + 0.5,
-                    line: { color: HIGHLIGHT_COLOR, width: 2 },
-                  }
-                : [],
-            ),
+            shapes: [
+              ...stateStarts.map((i) => ({
+                type: "line",
+                yref: "paper",
+                x0: i - 0.5,
+                x1: i - 0.5,
+                y0: 0,
+                y1: 1,
+                line: { color: getChartInk(colorScheme).soft, width: 1 },
+              })),
+              ...rows.flatMap((model, i) =>
+                highlighted.includes(model)
+                  ? {
+                      type: "rect",
+                      xref: "paper",
+                      x0: 0,
+                      x1: 1,
+                      y0: i - 0.5,
+                      y1: i + 0.5,
+                      line: { color: HIGHLIGHT_COLOR, width: 2 },
+                    }
+                  : [],
+              ),
+            ],
             xaxis: {
               ...base.xaxis,
               side: "top",
