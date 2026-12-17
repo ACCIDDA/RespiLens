@@ -3,7 +3,16 @@
  * scripts/evaluation_scores.py) per model, over any dates, horizons and places.
  */
 
-// The scores that can be charted. `scores`: the file's list they come from
+// The scores that can be charted. `scores`: the file's list they come from, and
+// `getValue` how, if not as is. `timeOnly`: only charted over time. Coverage is
+// in % of forecasts, best at `nominal`
+const getCoverage = (bit, nominal) => ({
+  label: `${nominal}% coverage`,
+  scores: "covered",
+  getValue: (file, at) => (file.covered[at] & bit ? 1 : 0),
+  nominal,
+  timeOnly: true,
+});
 export const METRICS = {
   logRelativeWis: {
     label: "Rel. log WIS",
@@ -21,6 +30,27 @@ export const METRICS = {
     relative: true,
   },
   wis: { label: "WIS", scores: "wis", relative: false },
+  under: {
+    label: "Underprediction",
+    scores: "bias",
+    getValue: (file, at) => Math.max(-file.bias[at], 0),
+    timeOnly: true,
+  },
+  spread: {
+    label: "Spread",
+    scores: "bias",
+    getValue: (file, at) => Math.max(file.wis[at] - Math.abs(file.bias[at]), 0),
+    timeOnly: true,
+  },
+  over: {
+    label: "Overprediction",
+    scores: "bias",
+    getValue: (file, at) => Math.max(file.bias[at], 0),
+    timeOnly: true,
+  },
+  mae: { label: "MAE", scores: "ae", timeOnly: true },
+  coverage50: getCoverage(1, 50),
+  coverage95: getCoverage(2, 95),
 };
 
 // Green for the best score (position 0), magenta for the worst (1), pale between:
@@ -73,7 +103,9 @@ export const DEFAULT_MIN_SUBMITTED = 75;
 // Only admissions are also scored on the log scale
 export const getTargetMetrics = (target) =>
   Object.keys(METRICS).filter(
-    (key) => METRICS[key].scores !== "log_wis" || /hosp/.test(target),
+    (key) =>
+      !METRICS[key].timeOnly &&
+      (METRICS[key].scores !== "log_wis" || /hosp/.test(target)),
   );
 
 const getSize = ({ dates, horizons, locations }) =>
@@ -248,18 +280,20 @@ export const evaluateModels = (selection) => {
  * @param {string} metric - Key of METRICS
  * @param {Object} [over]
  * @param {boolean} [over.wholeSeason] - Every date of the season, not only those picked
- * @param {boolean} [over.cumulative] - By date, from the first picked: relative scores over all the
- *   forecasts so far, the others as the running total of each date's mean
+ * @param {"total"|"average"|null} [over.soFar] - By date, from the first picked: the running total of
+ *   each date's score (for coverage, of the number of forecasts covered), or the score over all the
+ *   forecasts so far, which ends at the table's
  * @returns {{groups: string[], values: Map<string, (number|null)[]>}} values per model, in groups' order
  */
 export const scoreBy = (
   selection,
   by,
   metric,
-  { wholeSeason = false, cumulative = false } = {},
+  { wholeSeason = false, soFar = null } = {},
 ) => {
   const { file, offsets, included } = selection;
-  const { scores: key, relative } = METRICS[metric];
+  const { scores: key, relative, nominal } = METRICS[metric];
+  const getValue = METRICS[metric].getValue || ((_, at) => file[key][at]);
   const places = file.locations.length;
   const getGroup = {
     date: (cell) =>
@@ -278,8 +312,8 @@ export const scoreBy = (
   }
   const groups = [...cellsByGroup.keys()]
     .sort()
-    .filter((group) => !cumulative || group >= selection.options.from);
-  if (cumulative && relative)
+    .filter((group) => !soFar || group >= selection.options.from);
+  if (soFar === "average")
     groups.reduce((before, group) => {
       const upTo = before.concat(cellsByGroup.get(group));
       cellsByGroup.set(group, upTo);
@@ -295,23 +329,24 @@ export const scoreBy = (
       let sum = 0;
       let count = 0;
       for (const cell of groupCells) {
-        const value = file[key][offsets[m] + cell];
-        if (value === null) continue;
-        sum += value;
+        const at = offsets[m] + cell;
+        if (file[key][at] === null) continue;
+        sum += getValue(file, at);
         count += 1;
       }
-      const value = relative ? relativeValues[index] : sum / count;
+      let value = relative ? relativeValues[index] : sum / count;
+      if (nominal) value = soFar === "total" ? sum : 100 * value;
       values
         .get(file.models[m])
         .push(count && Number.isFinite(value) ? value : null);
     });
   }
-  if (cumulative && !relative)
-    values.forEach((means) => {
+  if (soFar === "total")
+    values.forEach((row) => {
       let total = 0;
       // A date without forecasts stays empty
-      means.forEach((mean, i) => {
-        if (mean !== null) means[i] = total += mean;
+      row.forEach((value, i) => {
+        if (value !== null) row[i] = total += value;
       });
     });
   return { groups, values };

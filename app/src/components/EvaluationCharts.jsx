@@ -28,7 +28,7 @@ const RATIO_TICKS = [0.1, 0.2, 0.3, 0.5, 0.7, 1, 1.5, 2, 3, 5, 10];
 
 const RANK_TICKS = [1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
-const getYRange = (traces, [start, end], isRatio, isRank) => {
+const getYRange = (traces, [start, end], isRatio, isRank, nominal) => {
   const values = traces.flatMap(({ x, y }) =>
     y.filter(
       (value, i) => value !== null && x[i] >= start && x[i].slice(0, 10) <= end,
@@ -36,7 +36,7 @@ const getYRange = (traces, [start, end], isRatio, isRank) => {
   );
   if (!values.length) return undefined;
   // Room at the top for the legend
-  const max = Math.max(...values);
+  const max = Math.max(...values, nominal || 0);
   // The first rank is at the top
   if (isRank) return [max + 0.5, 1 - 0.2 * Math.max(max, 5)];
   if (!isRatio) return [0, max * 1.2];
@@ -46,34 +46,42 @@ const getYRange = (traces, [start, end], isRatio, isRank) => {
 };
 
 // A metric for each forecast date of the season, one line per model: like the
-// forecast charts, with the dates picked as the first window. Cumulative: from
-// the first date picked; totals start at zero a week before a model's first forecast
+// forecast charts, with the dates picked as the first window. `soFar`: "total"
+// or "average" from the first date picked; totals start at zero a week before a
+// model's first forecast
 export const ScoresOverTime = ({
   selection,
   metric,
-  cumulative,
+  soFar,
   isRank: isRankPicked,
   selectedModels,
 }) => {
   const { colorScheme } = useMantineColorScheme();
   const { colorSeed, showLegend, viewType } = useView();
   const { file, options } = selection;
-  const { label } = METRICS[metric];
-  const isTotal = cumulative && !METRICS[metric].relative;
+  const { label, relative, nominal } = METRICS[metric];
+  const isTotal = soFar === "total";
   // Totals depend on when a model started, so they aren't ranked
   const isRank = isRankPicked && !isTotal;
-  const isRatio = METRICS[metric].relative && !isRank;
+  const isRatio = relative && !isRank && !isTotal;
+  const isPercent = nominal && !isRank && !isTotal;
+  const reference = isRatio ? 1 : isPercent ? nominal : null;
 
   const { groups: dates, values: scores } = useMemo(
-    () => scoreBy(selection, "date", metric, { wholeSeason: true, cumulative }),
-    [selection, metric, cumulative],
+    () => scoreBy(selection, "date", metric, { wholeSeason: true, soFar }),
+    [selection, metric, soFar],
   );
   // Among every model scored for that date, plotted or not
   const { values, counts } = useMemo(() => {
     if (!isRank) return { values: scores };
     const models = [...scores.keys()];
     const ranks = dates.map((_, i) =>
-      getRanks(models.map((model) => scores.get(model)[i])),
+      getRanks(
+        models.map((model) => {
+          const score = scores.get(model)[i];
+          return nominal && score !== null ? Math.abs(score - nominal) : score;
+        }),
+      ),
     );
     return {
       values: new Map(
@@ -81,7 +89,7 @@ export const ScoresOverTime = ({
       ),
       counts: ranks.map((rank) => rank.filter(Boolean).length),
     };
-  }, [isRank, scores, dates]);
+  }, [isRank, scores, dates, nominal]);
   const traces = useMemo(
     () =>
       selectedModels
@@ -104,10 +112,19 @@ export const ScoresOverTime = ({
             line: { color, width: 2, dash: dashed ? "dash" : "solid" },
             marker: { color, size: 7, symbol: marker },
             customdata: counts,
-            hovertemplate: `<b>${model}</b><br>%{x|%b %-d, %Y}: ${isRank ? "rank %{y} of %{customdata}" : "%{y:.3~g}"}<extra></extra>`,
+            hovertemplate: `<b>${model}</b><br>%{x|%b %-d, %Y}: ${isRank ? "rank %{y} of %{customdata}" : `%{y:${isTotal ? ".4~g" : ".3~g"}}${isPercent ? "%" : ""}`}<extra></extra>`,
           };
         }),
-    [selectedModels, values, counts, isRank, isTotal, dates, colorSeed],
+    [
+      selectedModels,
+      values,
+      counts,
+      isRank,
+      isTotal,
+      isPercent,
+      dates,
+      colorSeed,
+    ],
   );
 
   const [range, setRange] = usePersistentXRange(
@@ -118,6 +135,20 @@ export const ScoresOverTime = ({
     shiftDateStringByDays(options.from, isTotal ? -11 : -4),
     shiftDateStringByDays(options.to, 4),
   ];
+
+  const prefix = { total: "Cumulative ", average: "Season average " }[soFar];
+  const yTitle =
+    nominal && isTotal
+      ? `Cumulative forecasts inside the ${nominal}% interval`
+      : [
+          isRank && "Rank by ",
+          prefix,
+          label,
+          isRatio && ` (1 = ${file.baseline})`,
+          relative && isTotal && ` (${file.baseline}: +1 per date)`,
+        ]
+          .filter(Boolean)
+          .join("");
 
   const base = getBaseChartLayout(colorScheme);
   const ink = getChartInk(colorScheme);
@@ -143,9 +174,19 @@ export const ScoresOverTime = ({
     yaxis: {
       ...base.yaxis,
       title: {
-        text: `${isRank ? "Rank by " : ""}${cumulative ? (isRank ? "cumulative " : "Cumulative ") : ""}${label}${isRatio ? ` (1 = ${file.baseline})` : ""}`,
+        text: yTitle,
       },
-      range: getYRange(traces, shownRange, isRatio, isRank),
+      range: getYRange(
+        traces,
+        shownRange,
+        isRatio,
+        isRank,
+        isPercent && nominal,
+      ),
+      ...(isPercent && {
+        tickvals: [0, 25, 50, 75, 95],
+        ticktext: ["0%", "25%", "50%", "75%", "95%"],
+      }),
       ...(isRank && { tickvals: RANK_TICKS, zeroline: false }),
       ...(isRatio && {
         type: "log",
@@ -153,15 +194,15 @@ export const ScoresOverTime = ({
         ticktext: RATIO_TICKS.map(String),
       }),
     },
-    shapes: isRatio
+    shapes: reference
       ? [
           {
             type: "line",
             xref: "paper",
             x0: 0,
             x1: 1,
-            y0: 1,
-            y1: 1,
+            y0: reference,
+            y1: reference,
             line: { color: ink.soft, width: 1, dash: "dot" },
             layer: "below",
           },

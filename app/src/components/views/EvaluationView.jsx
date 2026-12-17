@@ -616,11 +616,15 @@ const EvaluationView = ({ location }) => {
   const metrics = Object.keys(METRICS).filter(
     (key) =>
       file?.[METRICS[key].scores] &&
+      (shown === "time" || !METRICS[key].timeOnly) &&
       (shown !== "heatmap" || METRICS[key].relative),
   );
   const metric = metrics.includes(get("metric")) ? get("metric") : metrics[0];
-  const isCumulative = get("cumulative") === "1";
-  const isRank = get("rank") === "1";
+  // Over time: each date's forecasts, or all those so far
+  const soFar = { 1: "total", average: "average" }[get("cumulative")] || null;
+  // The table's ranks and the ones over time are separate settings
+  const rankSetting = shown === "time" ? "time_rank" : "rank";
+  const isRank = get(rankSetting) === "1";
   const isOutlined = get("outline") !== "0";
   const groupings = [
     ...(place ? [] : [{ value: "place", label: "Place" }]),
@@ -655,14 +659,15 @@ const EvaluationView = ({ location }) => {
   // The PNG's name says what was picked, as in
   // respilens-flu-hosp-evaluation-over-time-cumulative-wis-all-states-2026-10-10-to-2026-11-28-min75.png
   const chartRef = useRef(null);
-  const isTotal = isCumulative && !METRICS[metric]?.relative;
+  const isTotal = soFar === "total";
   const downloadName = [
     currentDataset.shortName,
     files[season]?.split("_")[2],
     forecastSpan === "season" && "full-season",
     "evaluation",
     shown === "heatmap" ? `heatmap-by-${by}` : "over-time",
-    shown === "time" && isCumulative && "cumulative",
+    shown === "time" &&
+      { total: "cumulative", average: "season-average" }[soFar],
     shown === "time" && isRank && !isTotal && "rank",
     METRICS[metric]?.label,
     place || (isMetrocast ? "all-places" : "all-states"),
@@ -916,13 +921,25 @@ const EvaluationView = ({ location }) => {
           {shown !== "table" && (
             <Group gap="lg" align="flex-end">
               <Control label="Score">
-                <SegmentedControl
-                  size="xs"
-                  data={toOptions(metrics, (key) => METRICS[key].label)}
-                  value={metric}
-                  onChange={(value) => update({ metric: value })}
-                  aria-label="Score"
-                />
+                {shown === "time" ? (
+                  <Select
+                    size="xs"
+                    w={150}
+                    data={toOptions(metrics, (key) => METRICS[key].label)}
+                    value={metric}
+                    onChange={(value) => update({ metric: value })}
+                    allowDeselect={false}
+                    aria-label="Score"
+                  />
+                ) : (
+                  <SegmentedControl
+                    size="xs"
+                    data={toOptions(metrics, (key) => METRICS[key].label)}
+                    value={metric}
+                    onChange={(value) => update({ metric: value })}
+                    aria-label="Score"
+                  />
+                )}
               </Control>
               {shown === "time" && (
                 <Control label="Forecasts scored">
@@ -930,11 +947,12 @@ const EvaluationView = ({ location }) => {
                     size="xs"
                     data={[
                       { value: "date", label: "Each date" },
-                      { value: "cumulative", label: "Cumulative" },
+                      { value: "1", label: "Cumulative" },
+                      { value: "average", label: "Season average" },
                     ]}
-                    value={isCumulative ? "cumulative" : "date"}
+                    value={isTotal ? "1" : soFar || "date"}
                     onChange={(value) =>
-                      update({ cumulative: value === "date" ? null : "1" })
+                      update({ cumulative: value === "date" ? null : value })
                     }
                     aria-label="Forecasts scored"
                   />
@@ -964,7 +982,7 @@ const EvaluationView = ({ location }) => {
                   </Group>
                 ) : (
                   // Totals depend on when a model started
-                  !isTotal && toggle("Show rank", "rank", isRank)
+                  !isTotal && toggle("Show rank", rankSetting, isRank)
                 )}
               </Box>
               <Button
@@ -984,7 +1002,7 @@ const EvaluationView = ({ location }) => {
           {shown === "table" && (
             <Group gap="lg">
               <GradientBar />
-              {toggle("Show rank", "rank", isRank)}
+              {toggle("Show rank", rankSetting, isRank)}
             </Group>
           )}
           {shown === "table" && (
@@ -1007,7 +1025,7 @@ const EvaluationView = ({ location }) => {
                 <ScoresOverTime
                   selection={selection}
                   metric={metric}
-                  cumulative={isCumulative}
+                  soFar={soFar}
                   isRank={isRank}
                   selectedModels={plottedModels}
                 />
