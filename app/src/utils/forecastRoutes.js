@@ -82,7 +82,7 @@ const METROCAST_LOCATION_TO_STATE_URL = Object.fromEntries(
   ),
 );
 
-const METROCAST_SUBLOCATION_TO_STATE_URL = {
+export const METROCAST_SUBLOCATION_TO_STATE_URL = {
   "bay-area": "CA",
   "central-california": "CA",
   "greater-sierra-sacramento": "CA",

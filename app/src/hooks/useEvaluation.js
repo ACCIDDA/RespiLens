@@ -37,11 +37,13 @@ export const useEvaluation = () => {
       params.get(`${currentDataset?.prefix}_models`)?.split(",") ||
       selectedModels,
     getSetting: (key) => params.get(`eval_${key}`),
-    // MetroCast has no national page: its scores start with every place
+    // MetroCast has no national page: its scores start with every place,
+    // unless the address names one
     isEveryPlace:
       isEvaluation &&
       viewType === "metrocast_forecasts" &&
-      params.get("eval_place") !== "one",
+      (params.get("eval_place") ||
+        (/\/evaluation\/[^/]/.test(pathname) ? "one" : "every")) === "every",
     setIsEvaluation: (on) => {
       const next = new URLSearchParams(params);
       for (const key of [...next.keys()])

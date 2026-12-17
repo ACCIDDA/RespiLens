@@ -35,12 +35,15 @@ import { useEvaluationFile } from "../../hooks/useEvaluationFile";
 import { useModelListOptions } from "../../hooks/useModelListOptions";
 import { useView } from "../../hooks/useView";
 import { downloadChartPng } from "../../utils/downloadChartPng";
+import { METROCAST_SUBLOCATION_TO_STATE_URL } from "../../utils/forecastRoutes";
+import { NSSP_STATE_NAME_TO_INFO } from "../../utils/nsspGeo";
 import { isEnsembleEligible, isModelListed } from "../../utils/modelInfo";
 import { getModelColor } from "../../config/datasets";
 import {
   DEFAULT_MIN_SUBMITTED,
   METRICS,
   evaluateModels,
+  getDistance,
   getGradient,
   getRankLabels,
   selectForecasts,
@@ -101,10 +104,14 @@ const WisParts = ({ row }) => {
           borderRadius: 2,
         }}
       >
+        {/* Shares, as flex values that sum to less than 1 don't fill the bar */}
         {WIS_PARTS.map(({ key, color }) => (
           <div
             key={key}
-            style={{ flex: `${row[key]} 0 0`, background: color }}
+            style={{
+              flex: `${(100 * row[key]) / row.wis || 0} 0 0`,
+              background: color,
+            }}
           />
         ))}
       </div>
@@ -482,6 +489,15 @@ const FILTER_NAMES = {
   out: "not-in-hub-ensemble",
 };
 
+// The date a forecast was made, or the week it is for
+const DATE_GROUPINGS = [
+  { value: "date", label: "Forecast date" },
+  { value: "target", label: "Target end date" },
+];
+
+// Models without a score go last
+const toSortable = (value) => (Number.isFinite(value) ? value : 1e12);
+
 const toOptions = (values, label = (value) => value) =>
   values.map((value) => ({ value, label: label(value) }));
 
@@ -552,6 +568,21 @@ const EvaluationView = ({ location }) => {
       ),
     [metadata],
   );
+  // MetroCast places with their state first: "CO", "CO · denver"
+  const placeLabels = useMemo(
+    () =>
+      new Map(
+        (isMetrocast ? file?.locations || [] : []).map((id) => {
+          const name = placeNames.get(id);
+          const state = NSSP_STATE_NAME_TO_INFO[name]?.abbreviation;
+          const parent =
+            METROCAST_SUBLOCATION_TO_STATE_URL[id] ||
+            name?.match(/, ([A-Z]{2})$/)?.[1];
+          return [id, state || (parent ? `${parent} · ${id}` : id)];
+        }),
+      ),
+    [isMetrocast, file, placeNames],
+  );
   const minSubmitted = Math.min(
     100,
     Math.max(0, Number(get("min") ?? DEFAULT_MIN_SUBMITTED) || 0),
@@ -559,6 +590,19 @@ const EvaluationView = ({ location }) => {
   // The slider follows the pointer; the scores wait for its release
   const [sliderValue, setSliderValue] = useState(minSubmitted);
   useEffect(() => setSliderValue(minSubmitted), [minSubmitted]);
+
+  // Targets without log scores only have the WIS
+  const metrics = Object.keys(METRICS).filter(
+    (key) =>
+      file?.[METRICS[key].scores] &&
+      (shown === "heatmap"
+        ? METRICS[key].inHeatmap
+        : !METRICS[key].heatmapOnly),
+  );
+  const metric = metrics.includes(get("metric")) ? get("metric") : metrics[0];
+  // How much models submitted is shown over time for all of them
+  const isSubmission = shown === "time" && METRICS[metric]?.isSubmission;
+  const minScored = isSubmission ? 0 : minSubmitted;
 
   const selection = useMemo(
     () =>
@@ -568,9 +612,9 @@ const EvaluationView = ({ location }) => {
         to,
         horizon,
         location: place,
-        minSubmitted,
+        minSubmitted: minScored,
       }),
-    [file, from, to, horizon, place, minSubmitted],
+    [file, from, to, horizon, place, minScored],
   );
   const rows = useMemo(
     () => (selection ? evaluateModels(selection) : []),
@@ -591,30 +635,28 @@ const EvaluationView = ({ location }) => {
     [rows, shown, modelInfo, selectedTarget, listOptions],
   );
 
-  // Targets without log scores only have the WIS
-  const metrics = Object.keys(METRICS).filter(
-    (key) =>
-      file?.[METRICS[key].scores] &&
-      (shown !== "heatmap" || METRICS[key].relative),
-  );
-  const metric = metrics.includes(get("metric")) ? get("metric") : metrics[0];
-  const isCumulative = get("cumulative") === "1";
-  const isRank = get("rank") === "1";
+  // Over time: each date's forecasts, or all those so far
+  const soFar = { 1: "total", average: "average" }[get("cumulative")] || null;
+  // The table's ranks and the ones over time are separate settings
+  const rankSetting = shown === "time" ? "time_rank" : "rank";
+  const isRank = get(rankSetting) === "1";
   const isOutlined = get("outline") !== "0";
   const groupings = [
     ...(place ? [] : [{ value: "place", label: "Place" }]),
-    { value: "date", label: "Forecast date" },
+    ...DATE_GROUPINGS,
     { value: "horizon", label: "Horizon" },
   ];
   const by = groupings.some(({ value }) => value === get("by"))
     ? get("by")
     : groupings[0].value;
 
+  const timeBy = get("time_by") === "target" ? "target" : "date";
+
   // In the heatmap's cells, unless there are many columns: states or a long season
   const datesPicked = dates.filter((date) => date >= from && date <= to);
   const hasValues = get("values")
     ? get("values") === "1"
-    : by === "horizon" || (by === "date" && datesPicked.length <= 12);
+    : by === "horizon" || (by !== "place" && datesPicked.length <= 12);
 
   // Over time, the baseline is always there to compare with
   const plottedModels = useMemo(
@@ -634,21 +676,23 @@ const EvaluationView = ({ location }) => {
   // The PNG's name says what was picked, as in
   // respilens-flu-hosp-evaluation-over-time-cumulative-wis-all-states-2026-10-10-to-2026-11-28-min75.png
   const chartRef = useRef(null);
-  const isTotal = isCumulative && !METRICS[metric]?.relative;
+  const isTotal = soFar === "total";
   const downloadName = [
     currentDataset.shortName,
     files[season]?.split("_")[2],
     forecastSpan === "season" && "full-season",
     "evaluation",
     shown === "heatmap" ? `heatmap-by-${by}` : "over-time",
-    shown === "time" && isCumulative && "cumulative",
+    shown === "time" && timeBy === "target" && "by-target-date",
+    shown === "time" &&
+      { total: "cumulative", average: "season-average" }[soFar],
     shown === "time" && isRank && !isTotal && "rank",
     METRICS[metric]?.label,
     place || (isMetrocast ? "all-places" : "all-states"),
     from,
     from !== to && `to-${to}`,
     horizon && `horizon-${horizon}`,
-    `min${minSubmitted}`,
+    `min${minScored}`,
     shown === "heatmap" && FILTER_NAMES[listOptions.kind],
     shown === "heatmap" && FILTER_NAMES[listOptions.hub],
   ]
@@ -812,7 +856,9 @@ const EvaluationView = ({ location }) => {
               ]}
               value={place ? "one" : "every"}
               onChange={(value) =>
-                update({ place: value === "every" ? null : value })
+                update({
+                  place: value === "every" && !isMetrocast ? null : value,
+                })
               }
               aria-label="Places"
             />
@@ -828,6 +874,7 @@ const EvaluationView = ({ location }) => {
             step={5}
             label={null}
             value={sliderValue}
+            disabled={isSubmission}
             onChange={setSliderValue}
             onChangeEnd={(value) =>
               update({ min: value === DEFAULT_MIN_SUBMITTED ? null : value })
@@ -893,13 +940,25 @@ const EvaluationView = ({ location }) => {
           {shown !== "table" && (
             <Group gap="lg" align="flex-end">
               <Control label="Score">
-                <SegmentedControl
-                  size="xs"
-                  data={toOptions(metrics, (key) => METRICS[key].label)}
-                  value={metric}
-                  onChange={(value) => update({ metric: value })}
-                  aria-label="Score"
-                />
+                {shown === "time" ? (
+                  <Select
+                    size="xs"
+                    w={150}
+                    data={toOptions(metrics, (key) => METRICS[key].label)}
+                    value={metric}
+                    onChange={(value) => update({ metric: value })}
+                    allowDeselect={false}
+                    aria-label="Score"
+                  />
+                ) : (
+                  <SegmentedControl
+                    size="xs"
+                    data={toOptions(metrics, (key) => METRICS[key].label)}
+                    value={metric}
+                    onChange={(value) => update({ metric: value })}
+                    aria-label="Score"
+                  />
+                )}
               </Control>
               {shown === "time" && (
                 <Control label="Forecasts scored">
@@ -907,13 +966,27 @@ const EvaluationView = ({ location }) => {
                     size="xs"
                     data={[
                       { value: "date", label: "Each date" },
-                      { value: "cumulative", label: "Cumulative" },
+                      { value: "1", label: "Cumulative" },
+                      { value: "average", label: "Season average" },
                     ]}
-                    value={isCumulative ? "cumulative" : "date"}
+                    value={isTotal ? "1" : soFar || "date"}
                     onChange={(value) =>
-                      update({ cumulative: value === "date" ? null : "1" })
+                      update({ cumulative: value === "date" ? null : value })
                     }
                     aria-label="Forecasts scored"
+                  />
+                </Control>
+              )}
+              {shown === "time" && (
+                <Control label="By">
+                  <SegmentedControl
+                    size="xs"
+                    data={DATE_GROUPINGS}
+                    value={timeBy}
+                    onChange={(value) =>
+                      update({ time_by: value === "date" ? null : value })
+                    }
+                    aria-label="Dates of the chart"
                   />
                 </Control>
               )}
@@ -941,7 +1014,7 @@ const EvaluationView = ({ location }) => {
                   </Group>
                 ) : (
                   // Totals depend on when a model started
-                  !isTotal && toggle("Show rank", "rank", isRank)
+                  !isTotal && toggle("Show rank", rankSetting, isRank)
                 )}
               </Box>
               <Button
@@ -961,7 +1034,7 @@ const EvaluationView = ({ location }) => {
           {shown === "table" && (
             <Group gap="lg">
               <GradientBar />
-              {toggle("Show rank", "rank", isRank)}
+              {toggle("Show rank", rankSetting, isRank)}
             </Group>
           )}
           {shown === "table" && (
@@ -984,7 +1057,8 @@ const EvaluationView = ({ location }) => {
                 <ScoresOverTime
                   selection={selection}
                   metric={metric}
-                  cumulative={isCumulative}
+                  by={timeBy}
+                  soFar={soFar}
                   isRank={isRank}
                   selectedModels={plottedModels}
                 />
@@ -999,10 +1073,12 @@ const EvaluationView = ({ location }) => {
                   models={[...listedRows]
                     .sort(
                       (a, b) =>
-                        (a[metric] || Infinity) - (b[metric] || Infinity),
+                        toSortable(getDistance(metric, a[metric])) -
+                        toSortable(getDistance(metric, b[metric])),
                     )
                     .map(({ model }) => model)}
                   placeNames={placeNames}
+                  placeLabels={placeLabels}
                 />
               )}
             </div>
