@@ -52,6 +52,21 @@ export const getGradient = (values) => {
   };
 };
 
+/** Ranks, 1 for the lowest value; equal values share one, missing ones have none (null). */
+export const getRanks = (values) => {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  return values.map((value) =>
+    Number.isFinite(value) ? sorted.indexOf(value) + 1 : null,
+  );
+};
+
+/** Ranks out of how many are ranked: "1/57", or null without one. */
+export const getRankLabels = (values) => {
+  const ranks = getRanks(values);
+  const count = ranks.filter(Boolean).length;
+  return ranks.map((rank) => rank && `${rank}/${count}`);
+};
+
 // As in CDC's reports: models that submitted less aren't scored by default
 export const DEFAULT_MIN_SUBMITTED = 75;
 

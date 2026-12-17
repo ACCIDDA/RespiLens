@@ -18,13 +18,17 @@ import {
   METRICS,
   SCORE_COLORS,
   getGradient,
+  getRankLabels,
+  getRanks,
   scoreBy,
 } from "../utils/evaluation";
 import { copyRange, getRelayoutXRange } from "../utils/plotRange";
 
 const RATIO_TICKS = [0.1, 0.2, 0.3, 0.5, 0.7, 1, 1.5, 2, 3, 5, 10];
 
-const getYRange = (traces, [start, end], isRatio) => {
+const RANK_TICKS = [1, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+const getYRange = (traces, [start, end], isRatio, isRank) => {
   const values = traces.flatMap(({ x, y }) =>
     y.filter(
       (value, i) => value !== null && x[i] >= start && x[i].slice(0, 10) <= end,
@@ -33,6 +37,8 @@ const getYRange = (traces, [start, end], isRatio) => {
   if (!values.length) return undefined;
   // Room at the top for the legend
   const max = Math.max(...values);
+  // The first rank is at the top
+  if (isRank) return [max + 0.5, 1 - 0.2 * Math.max(max, 5)];
   if (!isRatio) return [0, max * 1.2];
   const low = Math.log10(Math.min(...values, 0.9));
   const high = Math.log10(Math.max(max, 1.1));
@@ -46,17 +52,33 @@ export const ScoresOverTime = ({
   selection,
   metric,
   cumulative,
+  isRank,
   selectedModels,
 }) => {
   const { colorScheme } = useMantineColorScheme();
   const { colorSeed, showLegend, viewType } = useView();
   const { file, options } = selection;
-  const { relative: isRatio, label } = METRICS[metric];
+  const { label } = METRICS[metric];
+  const isRatio = METRICS[metric].relative && !isRank;
 
-  const { groups: dates, values } = useMemo(
+  const { groups: dates, values: scores } = useMemo(
     () => scoreBy(selection, "date", metric, { wholeSeason: true, cumulative }),
     [selection, metric, cumulative],
   );
+  // Among every model scored for that date, plotted or not
+  const { values, counts } = useMemo(() => {
+    if (!isRank) return { values: scores };
+    const models = [...scores.keys()];
+    const ranks = dates.map((_, i) =>
+      getRanks(models.map((model) => scores.get(model)[i])),
+    );
+    return {
+      values: new Map(
+        models.map((model, m) => [model, ranks.map((rank) => rank[m])]),
+      ),
+      counts: ranks.map((rank) => rank.filter(Boolean).length),
+    };
+  }, [isRank, scores, dates]);
   const traces = useMemo(
     () =>
       selectedModels
@@ -74,10 +96,11 @@ export const ScoresOverTime = ({
             mode: "lines+markers",
             line: { color, width: 2, dash: dashed ? "dash" : "solid" },
             marker: { color, size: 6 },
-            hovertemplate: `<b>${model}</b><br>%{x|%b %-d, %Y}: %{y:.3~g}<extra></extra>`,
+            customdata: counts,
+            hovertemplate: `<b>${model}</b><br>%{x|%b %-d, %Y}: ${isRank ? "rank %{y} of %{customdata}" : "%{y:.3~g}"}<extra></extra>`,
           };
         }),
-    [selectedModels, values, dates, colorSeed],
+    [selectedModels, values, counts, isRank, dates, colorSeed],
   );
 
   const [range, setRange] = usePersistentXRange(
@@ -113,9 +136,10 @@ export const ScoresOverTime = ({
     yaxis: {
       ...base.yaxis,
       title: {
-        text: `${cumulative ? "Cumulative " : ""}${label}${isRatio ? ` (1 = ${file.baseline})` : ""}`,
+        text: `${isRank ? "Rank by " : ""}${cumulative ? (isRank ? "cumulative " : "Cumulative ") : ""}${label}${isRatio ? ` (1 = ${file.baseline})` : ""}`,
       },
-      range: getYRange(traces, shownRange, isRatio),
+      range: getYRange(traces, shownRange, isRatio, isRank),
+      ...(isRank && { tickvals: RANK_TICKS, zeroline: false }),
       ...(isRatio && {
         type: "log",
         tickvals: RATIO_TICKS,
@@ -156,8 +180,6 @@ export const ScoresOverTime = ({
   );
 };
 
-const MAX_WITH_NUMBERS = 12;
-
 const formatGroup = (group, by, placeNames) => {
   if (by === "horizon") return `${group} wk`;
   if (by === "place") return placeNames.get(group) || group;
@@ -169,7 +191,14 @@ const formatGroup = (group, by, placeNames) => {
 };
 
 // A relative metric per model (best first) and place, forecast date or horizon
-export const ScoreHeatmap = ({ selection, metric, by, models, placeNames }) => {
+export const ScoreHeatmap = ({
+  selection,
+  metric,
+  by,
+  hasValues,
+  models,
+  placeNames,
+}) => {
   const { colorScheme } = useMantineColorScheme();
   const { file } = selection;
   const { groups, values } = useMemo(
@@ -183,7 +212,13 @@ export const ScoreHeatmap = ({ selection, metric, by, models, placeNames }) => {
   const { min, max } = getGradient(
     ratios.flat().map((ratio) => (ratio ? Math.log(ratio) : NaN)),
   );
-  const hasNumbers = groups.length <= MAX_WITH_NUMBERS;
+  // Among the models listed, the baseline too
+  const ranksByGroup = groups.map((_, i) =>
+    getRankLabels(models.map((model) => values.get(model)[i] ?? NaN)),
+  );
+  const ranks = rows.map((model) =>
+    ranksByGroup.map((rank) => rank[models.indexOf(model)]),
+  );
   // State codes and city slugs are short enough for the axis
   const ticks = by === "place" ? groups : names;
 
@@ -201,7 +236,7 @@ export const ScoreHeatmap = ({ selection, metric, by, models, placeNames }) => {
           useResizeHandler
           style={{
             width: "100%",
-            minWidth: 240 + groups.length * (hasNumbers ? 42 : 15),
+            minWidth: 240 + groups.length * (hasValues ? 34 : 15),
             height: 90 + rows.length * 20 + (groups.length > 60 ? 60 : 0),
           }}
           data={[
@@ -215,11 +250,11 @@ export const ScoreHeatmap = ({ selection, metric, by, models, placeNames }) => {
               text: ratios.map((row) =>
                 row.map((ratio) => (ratio ? ratio.toFixed(2) : "")),
               ),
-              customdata: rows.map((model) =>
-                names.map((name) => [model, name]),
+              customdata: rows.map((model, m) =>
+                names.map((name, i) => [model, name, ranks[m][i]]),
               ),
-              texttemplate: hasNumbers ? "%{text}" : undefined,
-              hovertemplate: `<b>%{customdata[0]}</b><br>%{customdata[1]}<br>${METRICS[metric].label}: %{text}<extra></extra>`,
+              texttemplate: hasValues ? "%{text}" : undefined,
+              hovertemplate: `<b>%{customdata[0]}</b><br>%{customdata[1]}<br>${METRICS[metric].label}: %{text}<br>Rank: %{customdata[2]}<extra></extra>`,
               hoverongaps: false,
               zmin: min,
               zmax: max,
