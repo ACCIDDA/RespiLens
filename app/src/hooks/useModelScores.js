@@ -1,5 +1,9 @@
 import { useMemo } from "react";
-import { evaluateModels, selectForecasts } from "../utils/evaluation";
+import {
+  evaluateModels,
+  getTargetWeeks,
+  selectForecasts,
+} from "../utils/evaluation";
 import {
   getSeasonKeyFromStartYear,
   getSeasonStartYear,
@@ -12,7 +16,7 @@ import { useView } from "./useView";
  * over the season of the first selected date (the latest one scored if it has none), at the
  * page's location (all states for the US).
  * @param {boolean} isAvailable - Whether to look for scores at all
- * @param {"season"|"8"|"selected"} period - That whole season, its last 8 forecast dates scored, or the selected dates
+ * @param {"season"|"8"|"selected"} period - That whole season, the forecasts of its last 8 weeks scored, or the selected dates
  * @param {boolean} isNeeded - Whether to load them: the files are large
  * @returns {{hasScores: boolean, rows: Object[]|null, season: string|undefined, scoredDates: string[], places: string, error: Error|undefined}}
  */
@@ -42,7 +46,8 @@ export const useModelScores = ({
     if (!file) return [];
     if (period === "selected")
       return file.dates.filter((scored) => selectedDates.includes(scored));
-    return period === "8" ? file.dates.slice(-8) : file.dates;
+    // Target weeks, not forecast dates
+    return period === "8" ? getTargetWeeks(file).slice(-8) : file.dates;
   }, [file, period, selectedDates]);
   const rows = useMemo(
     () =>
@@ -51,14 +56,14 @@ export const useModelScores = ({
             selectForecasts(file, {
               from: file.dates[0],
               to: file.dates.at(-1),
-              only: scoredDates,
+              [period === "8" ? "weeks" : "only"]: scoredDates,
               horizon: null,
               location: selectedLocation === "US" ? null : selectedLocation,
               minSubmitted,
             }),
           )
         : null,
-    [file, selectedLocation, minSubmitted, scoredDates],
+    [file, selectedLocation, minSubmitted, scoredDates, period],
   );
   return {
     hasScores: Boolean(season),

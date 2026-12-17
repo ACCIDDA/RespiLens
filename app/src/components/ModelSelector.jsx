@@ -59,7 +59,7 @@ const PendingBadge = ({ pending }) => (
 
 const getPeriodOptions = (season) => [
   { value: "season", label: `Whole ${season} season` },
-  { value: "8", label: `Last 8 weeks of ${season}` },
+  { value: "8", label: `Last 8 target weeks of ${season}` },
   { value: "selected", label: `Selected dates in ${season}` },
 ];
 const formatDate = (date) =>
@@ -136,7 +136,7 @@ const ModelSelector = ({
     const dates =
       options.period === "selected"
         ? `${scoredDates.length} of ${selectedDates.length} selected dates (${scoredDates.map(formatDate).join("; ")})`
-        : `forecasts made ${formatDate(scoredDates[0])} to ${formatDate(scoredDates.at(-1))}`;
+        : `forecasts ${options.period === "8" ? "of the weeks ending" : "made"} ${formatDate(scoredDates[0])} to ${formatDate(scoredDates.at(-1))}`;
     return `Scores: ${scoredSeason} season, ${dates}, ${pageScores.places}, 4-week-ahead (horizons 0 to 3).`;
   };
   const scores = useMemo(

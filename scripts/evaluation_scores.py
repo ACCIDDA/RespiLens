@@ -116,7 +116,9 @@ def _compact(value: float) -> float | int | None:
     return int(value) if value.is_integer() else value
 
 
-def _file(scores: pd.DataFrame, submitted: pd.DataFrame, baseline: str, ensemble: str, abbreviations: dict) -> dict:
+def _file(
+    scores: pd.DataFrame, submitted: pd.DataFrame, baseline: str, ensemble: str, abbreviations: dict, excluded: list,
+) -> dict:
     """Every metric as one flat list over models x dates x horizons x locations, and "unscored": the
     positions in it of the forecasts submitted for weeks without a reported value (yet)."""
     axes = [sorted(scores[column].unique().tolist()) for column in FORECAST]
@@ -132,6 +134,7 @@ def _file(scores: pd.DataFrame, submitted: pd.DataFrame, baseline: str, ensemble
         **{metric: [_compact(value) for value in grid[metric].tolist()]
            for metric in ("wis", "bias", "ae", "covered", "log_wis") if metric in grid},
         "unscored": unscored.tolist(),
+        **({"excluded": [abbreviations.get(location, location) for location in excluded]} if excluded else {}),
     }
 
 
@@ -174,7 +177,7 @@ def build_evaluation_files(
 ) -> dict[str, dict]:
     """Score files by name, plus evaluation.json: {target: {span: {season: file name}}}, newest season first.
 
-    The "season" span holds the models that forecast beyond 4 weeks, at all their horizons.
+    The "season" span holds the models that submit forecasts beyond 4 weeks, at all their horizons.
     `hub` is a hubdata connection.
     """
     config = HUBS[folder]
@@ -209,7 +212,8 @@ def build_evaluation_files(
                 forecasts[~np.isnan(values).any(axis=1)][FORECAST].astype({"reference_date": str}),
                 unreported.loc[(unreported_season == season_name) & (unreported["target"] == target), FORECAST],
             ])
-            is_long = scores["model_id"].isin(scores.loc[scores["horizon"] > MAX_HORIZON, "model_id"].unique())
+            # From their first submission, before any forecast beyond 4 weeks can be scored
+            is_long = scores["model_id"].isin(submitted.loc[submitted["horizon"] > MAX_HORIZON, "model_id"].unique())
             long_ensemble = config.get("long_ensemble")
             for span, part, baseline, ensemble in (
                 ("4wk", scores[scores["horizon"] <= MAX_HORIZON], config["baseline"], config["ensemble"]),
@@ -225,7 +229,7 @@ def build_evaluation_files(
                 if ensemble not in set(part["model_id"]):
                     ensemble = config.get("past_ensemble", ensemble)
                 name = f"evaluation_{season_name}_{key}{'_season' if span == 'season' else ''}"
-                files[f"{name}.json"] = _file(part, submitted, baseline, ensemble, abbreviations)
+                files[f"{name}.json"] = _file(part, submitted, baseline, ensemble, abbreviations, excluded)
                 index.setdefault(target, {}).setdefault(span, {})[season_name] = name
         del df
     files["evaluation.json"] = {
