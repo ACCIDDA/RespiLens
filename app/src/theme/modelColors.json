@@ -203,6 +203,7 @@
   "epiENGAGE-GBQR": { "color": "#e377c2" },
   "epiENGAGE-INFLAenza": { "color": "#2ca02c" },
   "epiENGAGE-baseline": { "color": "#a0a0a0" },
+  "epiENGAGE-baseline_seasonal": { "color": "#ad1f77" },
   "epiENGAGE-ensemble_long": { "color": "#0d8ae6" },
   "epiENGAGE-ensemble_mean": { "color": "#17becf" },
   "epiENGAGE-ensemble_short": { "color": "#0d8ae6" },
