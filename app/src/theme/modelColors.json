@@ -53,7 +53,7 @@
   "DMAPRIME-QR": { "color": "#5b2a86", "marker": "square" },
   "DMAPRIME-QR_E": { "color": "#17becf" },
   "DMAPRIME-RF": { "color": "#9467bd", "marker": "square" },
-  "DSU-HybridUDE": { "color": "#37717f", "marker": "square", "dashed": true },
+  "DSU-HybridUDE": { "color": "#37717f", "marker": "square" },
   "Emory-EpiRSI": { "color": "#d4a017" },
   "Epistorm-Ensemble_Flu": { "color": "#37717f", "marker": "square" },
   "EvaBAV-Mix": { "color": "#17becf", "marker": "diamond" },
@@ -213,6 +213,7 @@
   "fjordhest-ensemble": { "color": "#bcbd22" },
   "fonz-wardweather": { "color": "#0b6e4f" },
   "influcast-peak_gbm": { "color": "#b35900", "marker": "square", "dashed": true },
+  "kawrydav-halfhalf": { "color": "#7fb800", "marker": "diamond" },
   "nkrishna-weekly": { "color": "#e377c2", "marker": "diamond" },
   "reasonspire-lagQR": { "color": "#ad1f77", "marker": "diamond" }
 }
