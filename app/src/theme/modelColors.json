@@ -215,5 +215,6 @@
   "influcast-peak_gbm": { "color": "#b35900", "marker": "square", "dashed": true },
   "kawrydav-halfhalf": { "color": "#7fb800", "marker": "diamond" },
   "nkrishna-weekly": { "color": "#e377c2", "marker": "diamond" },
-  "reasonspire-lagQR": { "color": "#ad1f77", "marker": "diamond" }
+  "reasonspire-lagQR": { "color": "#ad1f77", "marker": "diamond" },
+  "rkrishna-rsv_predictor": { "color": "#8e1b3a" }
 }
