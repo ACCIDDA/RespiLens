@@ -94,6 +94,7 @@
   "JHUAPL-Morris": { "color": "#00897b", "marker": "square" },
   "JHU_CSSE-CSSE_Ensemble": { "color": "#3f51b5" },
   "JPAT-FluGBM": { "color": "#37717f", "marker": "diamond" },
+  "KBahl-Nudge": { "color": "#d926a9" },
   "LUcompUncertLab-chimera": { "color": "#37717f", "dashed": true },
   "LUcompUncertLab-puca": { "color": "#ad1f77", "marker": "square" },
   "LosAlamos-DoSiDo": { "color": "#e377c2", "marker": "square" },
