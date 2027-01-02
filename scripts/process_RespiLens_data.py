@@ -114,6 +114,8 @@ def main():
         logger.info("Fetching documents for Forecast Checker...")
         forecastchecker_fetch(hub_path=args.flusight_hub_path, folder_name="flusight", output_path=args.output_path)
         logger.info("Success ✅")
+        # Free this hub's tables: all hubs together don't fit in the CI runner's memory
+        del flu_hub_conn, flu_hubverse_df, flu_target_data, flu_processor_object, contents
 
     
     if args.rsv_hub_path:
@@ -148,6 +150,7 @@ def main():
         logger.info("Fetching documents for Forecast Checker...")
         forecastchecker_fetch(hub_path=args.rsv_hub_path, folder_name="rsvforecasthub", output_path=args.output_path)
         logger.info("Success ✅")
+        del rsv_hub_conn, rsv_hubverse_df, rsv_target_data, rsv_processor_object, contents
     
     if args.covid_hub_path:
         # Use HubdataPy to get all covid19 data in one df
@@ -181,6 +184,7 @@ def main():
         logger.info("Fetching documents for Forecast Checker...")
         forecastchecker_fetch(hub_path=args.covid_hub_path, folder_name="covid19forecasthub", output_path=args.output_path)
         logger.info("Success ✅")
+        del covid_hub_conn, covid_hubverse_df, covid_target_data, covid_processor_object, contents
     
     if args.flu_metrocast_hub_path:
         # Use HubdataPy to get all flu-metrocast data in one df
@@ -217,6 +221,7 @@ def main():
         logger.info("Fetching documents for Forecast Checker...")
         forecastchecker_fetch(hub_path=args.flu_metrocast_hub_path, folder_name="flumetrocast", output_path=args.output_path)
         logger.info("Success ✅")
+        del flu_metrocast_hub_conn, flu_metrocast_raw_df, flu_metrocast_hubverse_df, flu_metrocast_target_data, flu_metrocast_processor_object, contents
 
     if args.NHSN:
         NHSN_processor_object = NHSNDataProcessor(resource_id='ua7e-t2fy', preliminary_resource_id='mpgq-jmmr', replace_column_names=True)
